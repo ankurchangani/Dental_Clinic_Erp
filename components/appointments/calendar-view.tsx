@@ -442,6 +442,7 @@ export function CalendarView({ initialDate = new Date() }: CalendarViewProps) {
       {/* Calendar Content */}
       {loading ? (
         <div className="border rounded-lg p-4 space-y-3" aria-label={t('loading')}>
+          <span className="sr-only">{t('loading')}</span>
           <div className="grid grid-cols-7 gap-2">
             {Array.from({ length: 7 }).map((_, i) => (
               <Skeleton key={i} className="h-8 w-full" />
