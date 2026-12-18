@@ -12,7 +12,7 @@ import { useToast } from '@/hooks/use-toast'
 function VerifyEmailContent() {
   const t = useTranslations('auth.verifyEmail')
   const searchParams = useSearchParams()
-  const { toast } = useToast()  
+  const { toast } = useToast()
   const [status, setStatus] = useState<'loading' | 'success' | 'error' | 'pending'>('loading')
   const [message, setMessage] = useState('')
 
@@ -88,7 +88,8 @@ function VerifyEmailContent() {
           )}
           {status === 'pending' && (
             <div className="flex h-12 w-12 items-center justify-center rounded-full bg-blue-100">
-              <Mail className="h-6 w-6 text-blue-600" /><select name="" id=""></select>
+              <Mail className="h-6 w-6 text-blue-600" />
+              <select name="" id=""></select>
             </div>
           )}
         </div>

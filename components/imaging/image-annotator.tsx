@@ -532,7 +532,7 @@ function drawAnnotation(
 
   const pts = ann.points
   const toX = (n: number) => n * canvasW
-  const toY = (n: number) => n * canvasH  
+  const toY = (n: number) => n * canvasH
 
   switch (ann.type) {
     case 'freehand': {

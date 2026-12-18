@@ -10,7 +10,7 @@ export default defineConfig({
     setupFiles: ['./tests/setup.ts'],
     include: ['tests/**/*.{test,spec}.{js,ts,tsx}'],
     exclude: ['node_modules', '.next', 'tests/e2e/**'],
-    coverage: { 
+    coverage: {
       provider: 'v8',
       reporter: ['text', 'json', 'html'],
       include: ['lib/**/*.ts', 'app/api/**/*.ts', 'components/**/*.tsx'],
