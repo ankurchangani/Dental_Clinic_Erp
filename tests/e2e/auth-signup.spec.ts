@@ -11,12 +11,7 @@ test.describe('Signup Flow', () => {
     await expect(page.getByLabel(/admin name|your name|full name/i).first()).toBeVisible()
     await expect(page.getByLabel(/email/i)).toBeVisible()
     await expect(page.getByLabel(/phone/i)).toBeVisible()
-    await expect(
-      page
-        .getByLabel(/^password$/i)
-        .or(page.getByLabel(/password/i).first())
-        .first()
-    ).toBeVisible()
+    await expect(page.getByLabel(/^password$/i)).toBeVisible()
   })
 
   test('should have link back to login page', async ({ page }) => {
@@ -52,10 +47,7 @@ test.describe('Signup Flow', () => {
     if (await phoneInput.isVisible()) {
       await phoneInput.fill('9876543210')
     }
-    const passwordInput = page
-      .getByLabel(/^password$/i)
-      .or(page.getByLabel(/password/i).first())
-      .first()
+    const passwordInput = page.getByLabel(/^password$/i)
     if (await passwordInput.isVisible()) {
       await passwordInput.fill('password123')
     }
@@ -72,10 +64,7 @@ test.describe('Signup Flow', () => {
   })
 
   test('should validate password minimum length', async ({ page }) => {
-    const passwordInput = page
-      .getByLabel(/^password$/i)
-      .or(page.getByLabel(/password/i).first())
-      .first()
+    const passwordInput = page.getByLabel(/^password$/i)
     await passwordInput.fill('short')
 
     const submitButton = page.getByRole('button', { name: /sign up|register|create/i })
@@ -88,10 +77,7 @@ test.describe('Signup Flow', () => {
   })
 
   test('should validate password confirmation match', async ({ page }) => {
-    const passwordInput = page
-      .getByLabel(/^password$/i)
-      .or(page.getByLabel(/password/i).first())
-      .first()
+    const passwordInput = page.getByLabel(/^password$/i)
     await passwordInput.fill('password123')
 
     const confirmPassword = page.getByLabel(/confirm password/i)
@@ -138,10 +124,7 @@ test.describe('Signup Flow', () => {
     if (await phoneInput.isVisible()) {
       await phoneInput.fill('9876543210')
     }
-    const passwordInput = page
-      .getByLabel(/^password$/i)
-      .or(page.getByLabel(/password/i).first())
-      .first()
+    const passwordInput = page.getByLabel(/^password$/i)
     await passwordInput.fill('TestPassword123!')
 
     const confirmPassword = page.getByLabel(/confirm password/i)
@@ -175,10 +158,7 @@ test.describe('Signup Flow', () => {
     if (await phoneInput.isVisible()) {
       await phoneInput.fill('9876543211')
     }
-    const passwordInput = page
-      .getByLabel(/^password$/i)
-      .or(page.getByLabel(/password/i).first())
-      .first()
+    const passwordInput = page.getByLabel(/^password$/i)
     await passwordInput.fill('TestPassword123!')
 
     const confirmPassword = page.getByLabel(/confirm password/i)

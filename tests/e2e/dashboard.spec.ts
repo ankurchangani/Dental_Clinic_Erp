@@ -108,7 +108,7 @@ test.describe('Responsive Design', () => {
 
     // Check that form elements are visible and accessible
     await expect(page.getByLabel(/email/i)).toBeVisible()
-    await expect(page.getByLabel(/password/i)).toBeVisible()
+    await expect(page.getByLabel(/^password$/i)).toBeVisible()
     await expect(page.getByRole('button', { name: /sign in|login/i })).toBeVisible()
   })
 
@@ -146,7 +146,7 @@ test.describe('Accessibility', () => {
     await expect(emailInput).toBeVisible()
 
     // Password input should be labeled
-    const passwordInput = page.getByLabel(/password/i)
+    const passwordInput = page.getByLabel(/^password$/i)
     await expect(passwordInput).toBeVisible()
   })
 
@@ -169,7 +169,7 @@ test.describe('Error Handling', () => {
   test('should handle network errors gracefully', async ({ page }) => {
     // This test checks that the app doesn't crash on network errors
     await page.goto('/login')
-    await expect(page.getByRole('heading')).toBeVisible()
+    await expect(page.getByRole('heading', { name: /welcome|sign in|login/i })).toBeVisible()
   })
 })
 

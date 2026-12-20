@@ -17,7 +17,7 @@ test.describe('Authentication', () => {
     // "Sign in" is the submit button, asserted below.
     await expect(page.getByRole('heading', { name: /welcome|sign in|login/i })).toBeVisible()
     await expect(page.getByLabel(/email/i)).toBeVisible()
-    await expect(page.getByLabel(/password/i)).toBeVisible()
+    await expect(page.getByLabel(/^password$/i)).toBeVisible()
     await expect(page.getByRole('button', { name: /sign in|login/i })).toBeVisible()
   })
 
@@ -37,7 +37,7 @@ test.describe('Authentication', () => {
 
     // Fill in invalid credentials
     await page.getByLabel(/email/i).fill('invalid@example.com')
-    await page.getByLabel(/password/i).fill('wrongpassword')
+    await page.getByLabel(/^password$/i).fill('wrongpassword')
     await page.getByRole('button', { name: /sign in|login/i }).click()
 
     // Failure surfaces as a toast ("Login failed" / "Invalid email or
@@ -61,7 +61,7 @@ test.describe('Authentication', () => {
     await expect(page.getByRole('heading', { name: /sign up|register|create/i })).toBeVisible()
     await expect(page.getByLabel(/hospital|clinic|name/i).first()).toBeVisible()
     await expect(page.getByLabel(/email/i)).toBeVisible()
-    await expect(page.getByLabel(/password/i).first()).toBeVisible()
+    await expect(page.getByLabel(/^password$/i)).toBeVisible()
   })
 
   test('should have link to pricing page', async ({ page }) => {
@@ -76,7 +76,7 @@ test.describe('Authentication', () => {
 
   test('should have password visibility toggle', async ({ page }) => {
     await page.goto('/login')
-    const passwordInput = page.getByLabel(/password/i)
+    const passwordInput = page.getByLabel(/^password$/i)
     await expect(passwordInput).toHaveAttribute('type', 'password')
     // Toggle button for showing/hiding password
     const toggleBtn = page
@@ -95,7 +95,7 @@ test.describe('Authentication', () => {
     await page.goto('/login')
     const emailInput = page.getByLabel(/email/i)
     await emailInput.fill('not-an-email')
-    await page.getByLabel(/password/i).fill('password123')
+    await page.getByLabel(/^password$/i).fill('password123')
     await page.getByRole('button', { name: /sign in|login/i }).click()
     // Should show validation error for bad email
     await expect(
@@ -110,7 +110,7 @@ test.describe('Authentication', () => {
     await page.goto('/login')
     const emailInput = page.getByLabel(/email/i)
     await emailInput.fill('test@example.com')
-    await page.getByLabel(/password/i).fill('wrongpassword')
+    await page.getByLabel(/^password$/i).fill('wrongpassword')
     await page.getByRole('button', { name: /sign in|login/i }).click()
     await page.waitForTimeout(2000)
     // Email should still be filled after failed attempt
@@ -120,7 +120,7 @@ test.describe('Authentication', () => {
   test('should have accessible form labels', async ({ page }) => {
     await page.goto('/login')
     const emailInput = page.getByLabel(/email/i)
-    const passwordInput = page.getByLabel(/password/i)
+    const passwordInput = page.getByLabel(/^password$/i)
     await expect(emailInput).toBeVisible()
     await expect(passwordInput).toBeVisible()
     // Both should be focusable
@@ -195,7 +195,7 @@ test.describe('Public Routes', () => {
   test('should allow access to login page', async ({ page }) => {
     await page.goto('/login')
     await expect(page).toHaveURL(/.*login/)
-    await expect(page.getByRole('heading')).toBeVisible()
+    await expect(page.getByRole('heading', { name: /welcome|sign in|login/i })).toBeVisible()
   })
 
   test('should allow access to signup page', async ({ page }) => {

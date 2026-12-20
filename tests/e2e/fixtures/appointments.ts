@@ -14,7 +14,7 @@ export async function openFirstAppointmentDetail(page: Page) {
   const firstRow = page.locator('tbody tr').first()
   await expect(firstRow).toBeVisible({ timeout: 10000 })
 
-  await firstRow.getByRole('button').last().click()
+  await firstRow.getByRole('button', { name: /actions/i }).click()
   await page.getByRole('menuitem', { name: /view details/i }).click()
 
   // Detail route is /appointments/<cuid>; exclude /appointments/new.

@@ -24,7 +24,7 @@ const TEST_RECEPTIONIST = {
 async function login(page: Page, email: string, password: string) {
   await page.goto('/login')
   await page.getByLabel(/email/i).fill(email)
-  await page.getByLabel(/password/i).fill(password)
+  await page.getByLabel(/^password$/i).fill(password)
   await page.getByRole('button', { name: /sign in|login/i }).click()
   // Wait for navigation away from login page
   await page.waitForURL(/.*(?:dashboard|onboarding)/, { timeout: 15000 })
