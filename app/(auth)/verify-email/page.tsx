@@ -148,7 +148,7 @@ function VerifyEmailFallback() {
             <Loader2 className="h-6 w-6 animate-spin text-primary" />
           </div>
         </div>
-        <CardTitle className="text-2xl font-bold">{t('loading')}</CardTitle>
+        <CardTitle className="`text-2xl font-bold">{t('loading')}</CardTitle>
       </CardHeader>
     </Card>
   )
