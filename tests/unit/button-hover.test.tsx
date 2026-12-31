@@ -40,15 +40,17 @@ describe('Button GSAP hover and press animations', () => {
     )
 
     const primary = screen.getByRole('button', { name: 'Book Appointment' })
-    expect(primary.className).toContain('hover:shadow-md')
-    expect(primary.className).toContain('hover:brightness-[1.04]')
+    expect(primary.className).toContain('hover:shadow-sm')
+    expect(primary.className).toContain('hover:bg-[hsl(var(--primary-dark))]')
     expect(primary.className).not.toContain('transition-all')
 
     const outline = screen.getByRole('button', { name: 'Cancel' })
     expect(outline.className).toContain('hover:border-primary/40')
 
     const iconBtn = screen.getByRole('button', { name: 'View' })
-    expect(iconBtn.className).toContain('hover:[&_svg:not(.animate-spin)]:scale-110')
+    expect(iconBtn.className).toContain(
+      'hover:[&_svg:not(.animate-spin):not([data-theme-icon])]:scale-110'
+    )
 
     fireEvent.mouseEnter(primary)
     expect(toSpy).toHaveBeenCalledWith(
