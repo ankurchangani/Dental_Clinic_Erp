@@ -17,15 +17,18 @@ npm install
 cp .env.example .env
 
 # Start MySQL, Redis, MinIO and Mailpit
+
 docker compose -f docker-compose.dev.yml up -d
 
 # Set DATABASE_URL in .env to match the container:
-#   DATABASE_URL="mysql://root:dental@localhost:3306/dental_erp"
 
-npx prisma migrate deploy   # create the schema
-npx prisma db seed          # demo clinic and data (optional)
+# DATABASE_URL="mysql://root:dental@localhost:3306/dental_erp"
+
+npx prisma migrate deploy # create the schema
+npx prisma db seed # demo clinic and data (optional)
 npm run dev
-```
+
+````
 
 Open [http://localhost:3000](http://localhost:3000) and sign in with the demo
 account below.
@@ -70,7 +73,7 @@ person.
 docker compose -f docker-compose.dev.yml logs -f      # tail the services
 docker compose -f docker-compose.dev.yml down         # stop, keep the data
 docker compose -f docker-compose.dev.yml down -v      # stop and wipe the data
-```
+````
 
 **Port 3306 already in use?** You have MySQL installed locally. Either stop it,
 or change the host port in `docker-compose.dev.yml` to `'3307:3306'` and update
