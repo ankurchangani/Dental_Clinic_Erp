@@ -9,10 +9,7 @@ import { Providers } from '@/components/providers'
 const inter = Inter({ subsets: ['latin'] })
 
 export const metadata: Metadata = {
-  title: {
-    default: 'Dental ERP System',
-    template: '%s | Dental ERP System',
-  },
+  title: 'Dental ERP System',
   description:
     'A dental clinic management system for patient records, appointments, treatments, billing and inventory.',
   robots: {
@@ -33,9 +30,6 @@ export const viewport: Viewport = {
 }
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  // Locale and messages come from the request config (lib/i18n/request.ts), which
-  // resolves the clinic/user/patient cascade. Passing them to the client provider
-  // is what lets client components use useTranslations.
   const locale = await getLocale()
   const messages = await getMessages()
 
