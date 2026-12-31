@@ -5,6 +5,7 @@ import { complete, extractJSON } from '@/lib/ai/openrouter'
 import { getModelByTier } from '@/lib/ai/models'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { protectRoute } from '@/lib/security/arcjet'
 
 /**
  * GET /api/ai/no-show-risk
@@ -13,12 +14,21 @@ import { translateError } from '@/lib/i18n/api-messages'
  */
 export async function GET(req: Request) {
   try {
-    const { error, hospitalId } = await requireAuthAndRole(['ADMIN', 'DOCTOR', 'RECEPTIONIST'])
+    const { error, user, hospitalId } = await requireAuthAndRole([
+      'ADMIN',
+      'DOCTOR',
+      'RECEPTIONIST',
+    ])
     if (error || !hospitalId) {
       return (
         error ||
         NextResponse.json({ error: await translateError('Hospital not found') }, { status: 401 })
       )
+    }
+
+    if (user?.id) {
+      const blocked = await protectRoute(req, 'ai', { userId: user.id })
+      if (blocked) return blocked
     }
 
     const { searchParams } = new URL(req.url)

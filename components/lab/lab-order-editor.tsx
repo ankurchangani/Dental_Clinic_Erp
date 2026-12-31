@@ -85,6 +85,7 @@ export function LabOrderEditor({ orderId }: { orderId?: string }) {
 
   const [patients, setPatients] = useState<Patient[]>([])
   const [vendors, setVendors] = useState<LabVendor[]>([])
+  const [vendorsLoaded, setVendorsLoaded] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [patientSearch, setPatientSearch] = useState('')
   const [selectedPatient, setSelectedPatient] = useState<Patient | null>(null)
@@ -129,6 +130,8 @@ export function LabOrderEditor({ orderId }: { orderId?: string }) {
         }
       } catch (error) {
         console.error('Error fetching data:', error)
+      } finally {
+        setVendorsLoaded(true)
       }
     }
 
@@ -374,18 +377,33 @@ export function LabOrderEditor({ orderId }: { orderId?: string }) {
                     <SelectValue placeholder={t('selectVendor')} />
                   </SelectTrigger>
                   <SelectContent>
-                    {vendors.map((vendor) => (
-                      <SelectItem key={vendor.id} value={vendor.id}>
-                        {vendor.avgTurnaround
-                          ? t('vendorTurnaround', {
-                              name: vendor.name,
-                              days: vendor.avgTurnaround,
-                            })
-                          : vendor.name}
-                      </SelectItem>
-                    ))}
+                    {vendors.length === 0 ? (
+                      <div className="px-3 py-2 text-xs text-muted-foreground">
+                        {vendorsLoaded ? 'No active lab vendors found' : 'Loading...'}
+                      </div>
+                    ) : (
+                      vendors.map((vendor) => (
+                        <SelectItem key={vendor.id} value={vendor.id}>
+                          {vendor.avgTurnaround
+                            ? t('vendorTurnaround', {
+                                name: vendor.name,
+                                days: vendor.avgTurnaround,
+                              })
+                            : vendor.name}
+                        </SelectItem>
+                      ))
+                    )}
                   </SelectContent>
                 </Select>
+                {vendorsLoaded && vendors.length === 0 && (
+                  <p className="text-xs text-muted-foreground">
+                    Add a dental lab first under{' '}
+                    <Link href="/lab/vendors" className="font-medium text-primary underline">
+                      Lab Vendors
+                    </Link>
+                    .
+                  </p>
+                )}
               </div>
 
               <div className="space-y-2">

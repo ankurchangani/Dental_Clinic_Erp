@@ -4,6 +4,7 @@ import { requireAuthAndRole } from '@/lib/api-helpers'
 import { getDateRangeFromPreset } from '@/lib/billing-utils'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { protectRoute } from '@/lib/security/arcjet'
 
 // GET - Generate billing reports
 export async function GET(request: NextRequest) {
@@ -12,6 +13,11 @@ export async function GET(request: NextRequest) {
     return (
       error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
     )
+  }
+
+  if (session?.user?.id) {
+    const blocked = await protectRoute(request, 'billing', { userId: session.user.id })
+    if (blocked) return blocked
   }
 
   try {

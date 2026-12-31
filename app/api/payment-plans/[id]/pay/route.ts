@@ -3,6 +3,7 @@ import { requireAuthAndRole } from '@/lib/api-helpers'
 import prisma from '@/lib/prisma'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { protectRoute } from '@/lib/security/arcjet'
 
 // POST /api/payment-plans/[id]/pay — Record payment for an installment
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -11,6 +12,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     return (
       error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
     )
+  }
+
+  if (session?.user?.id) {
+    const blocked = await protectRoute(req, 'billing', { userId: session.user.id })
+    if (blocked) return blocked
   }
 
   try {
@@ -69,31 +75,38 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       )
     }
 
-    const payAmount = amount ? Number(amount) : Number(schedule.amount)
-
-    // Generate payment number
-    const lastPayment = await prisma.payment.findFirst({
-      where: { hospitalId },
-      orderBy: { createdAt: 'desc' },
-      select: { paymentNo: true },
-    })
-
-    let nextNum = 1
-    if (lastPayment?.paymentNo) {
-      const match = lastPayment.paymentNo.match(/(\d+)$/)
-      if (match) nextNum = parseInt(match[1]) + 1
+    const round2 = (n: number) => Math.round(n * 100) / 100
+    const payAmount =
+      amount !== undefined && amount !== null ? Number(amount) : Number(schedule.amount)
+    if (!Number.isFinite(payAmount) || payAmount <= 0) {
+      return NextResponse.json(
+        { error: await translateError('Valid payment amount is required') },
+        { status: 400 }
+      )
     }
-    const paymentNo = `PAY${String(nextNum).padStart(5, '0')}`
 
-    // Create payment and update schedule in a transaction
+    // Create payment and update schedule atomically inside transaction
     const result = await prisma.$transaction(async (tx) => {
-      // Create the payment record on the invoice
+      const lastPayment = await tx.payment.findFirst({
+        where: { hospitalId },
+        orderBy: { createdAt: 'desc' },
+        select: { paymentNo: true },
+      })
+
+      let nextNum = 1
+      if (lastPayment?.paymentNo) {
+        const match = lastPayment.paymentNo.match(/(\d+)$/)
+        if (match) nextNum = parseInt(match[1], 10) + 1
+      }
+      const paymentNo = `PAY${String(nextNum).padStart(5, '0')}`
+
+      // Create the payment record on the invoice (records full installment including interest)
       const payment = await tx.payment.create({
         data: {
           hospitalId,
           paymentNo,
           invoiceId: plan.invoiceId,
-          amount: payAmount,
+          amount: round2(payAmount),
           paymentMethod: paymentMethod as any,
           transactionId: transactionId || null,
           notes: notes || `Payment plan installment #${schedule.installmentNo}`,
@@ -107,16 +120,32 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         data: {
           status: 'PAID',
           paidDate: new Date(),
-          paidAmount: payAmount,
+          paidAmount: round2(payAmount),
           paymentId: payment.id,
         },
       })
 
-      // Update invoice paid amount and status
-      const newPaidAmount = Number(plan.invoice.paidAmount) + payAmount
-      const newBalance = Number(plan.invoice.totalAmount) - newPaidAmount
+      // Check remaining pending installments before updating invoice
+      const remainingCount = await tx.paymentPlanSchedule.count({
+        where: {
+          planId: id,
+          status: { in: ['PENDING', 'OVERDUE'] },
+        },
+      })
 
-      let invoiceStatus = plan.invoice.status
+      const freshInvoice =
+        (await tx.invoice.findUnique?.({ where: { id: plan.invoiceId } })) ?? plan.invoice
+
+      const currentPaid = Number(freshInvoice.paidAmount ?? 0)
+      const invoiceTotal = Number(freshInvoice.totalAmount ?? 0)
+      // Cap paidAmount to invoiceTotal so plan interest never causes paidAmount > totalAmount
+      const newPaidAmount =
+        remainingCount === 0
+          ? invoiceTotal
+          : Math.min(invoiceTotal, round2(currentPaid + payAmount))
+      const newBalance = Math.max(0, round2(invoiceTotal - newPaidAmount))
+
+      let invoiceStatus = freshInvoice.status
       if (newBalance <= 0) {
         invoiceStatus = 'PAID'
       } else if (newPaidAmount > 0) {
@@ -127,16 +156,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         where: { id: plan.invoiceId },
         data: {
           paidAmount: newPaidAmount,
-          balanceAmount: Math.max(0, newBalance),
+          balanceAmount: newBalance,
           status: invoiceStatus as any,
-        },
-      })
-
-      // Check if all installments are now paid/waived
-      const remainingCount = await tx.paymentPlanSchedule.count({
-        where: {
-          planId: id,
-          status: { in: ['PENDING', 'OVERDUE'] },
         },
       })
 

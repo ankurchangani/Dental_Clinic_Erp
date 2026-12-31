@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma'
 import { requireAuthAndRole } from '@/lib/api-helpers'
 import { getRoomToken, getVideoProvider } from '@/lib/services/video.service'
 import { translateError } from '@/lib/i18n/api-messages'
+import { protectRoute } from '@/lib/security/arcjet'
 
 /**
  * GET /api/video/token?consultationId=xxx
@@ -12,6 +13,11 @@ import { translateError } from '@/lib/i18n/api-messages'
 export async function GET(req: Request) {
   const { error, user, hospitalId } = await requireAuthAndRole()
   if (error) return error
+
+  if (user?.id) {
+    const blocked = await protectRoute(req, 'clinical', { userId: user.id })
+    if (blocked) return blocked
+  }
 
   const { searchParams } = new URL(req.url)
   const consultationId = searchParams.get('consultationId')

@@ -2,6 +2,7 @@ import { auth } from '@/lib/auth'
 import { toNextJsHandler } from 'better-auth/next-js'
 import { auditUserAgent, runAsAuditActor } from '@/lib/audit-context'
 import { clientAddress } from '@/lib/trusted-proxies'
+import { protectRoute, resolveBetterAuthPolicy } from '@/lib/security/arcjet'
 
 // Better Auth's catch-all handler. The sibling static route
 // app/api/auth/mobile-token takes precedence for that path, so the mobile
@@ -11,8 +12,11 @@ const handler = toNextJsHandler(auth)
 // Changes made here (a password change or reset) go into the audit log as
 // made from the web; lib/auth fills in who once it knows.
 function audited(handle: (request: Request) => Promise<Response>) {
-  return (request: Request) =>
-    runAsAuditActor(
+  return async (request: Request) => {
+    const blocked = await protectRoute(request, resolveBetterAuthPolicy(request))
+    if (blocked) return blocked
+
+    return runAsAuditActor(
       {
         source: 'web',
         ipAddress: clientAddress(request.headers) ?? undefined,
@@ -20,6 +24,7 @@ function audited(handle: (request: Request) => Promise<Response>) {
       },
       () => handle(request)
     )
+  }
 }
 
 export const GET = audited(handler.GET)

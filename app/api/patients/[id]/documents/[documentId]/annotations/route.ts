@@ -3,6 +3,7 @@ import { requireAuthAndRole } from '@/lib/api-helpers'
 import prisma from '@/lib/prisma'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { protectRoute } from '@/lib/security/arcjet'
 
 // PUT /api/patients/[id]/documents/[documentId]/annotations — Save annotations
 export async function PUT(
@@ -14,6 +15,11 @@ export async function PUT(
     return (
       error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
     )
+  }
+
+  if (session?.user?.id) {
+    const blocked = await protectRoute(req, 'patients', { userId: session.user.id })
+    if (blocked) return blocked
   }
 
   try {
@@ -79,11 +85,16 @@ export async function GET(
   req: NextRequest,
   { params }: { params: Promise<{ id: string; documentId: string }> }
 ) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, hospitalId, user } = await requireAuthAndRole()
   if (error || !hospitalId) {
     return (
       error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
     )
+  }
+
+  if (user?.id) {
+    const blocked = await protectRoute(req, 'patients', { userId: user.id })
+    if (blocked) return blocked
   }
 
   try {

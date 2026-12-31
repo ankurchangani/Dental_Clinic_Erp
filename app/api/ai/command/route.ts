@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { requireAuthAndRole } from '@/lib/api-helpers'
+import { protectRoute } from '@/lib/security/arcjet'
 import { prisma } from '@/lib/prisma'
 import { buildContext, serializeContext } from '@/lib/ai/context-builder'
 import { complete, extractJSON } from '@/lib/ai/openrouter'
@@ -118,6 +119,9 @@ export async function POST(req: Request) {
       error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
     )
 
+  const blocked = await protectRoute(req, 'ai', { userId: user.id })
+  if (blocked) return blocked
+
   let body: { command: string; patientId?: string; page?: string }
   try {
     body = await req.json()
@@ -179,11 +183,18 @@ export async function POST(req: Request) {
     if (parsed.intent === 'general') {
       result = await execGeneral(command, contextStr, hospital?.name || 'Hospital')
     } else {
-      result = await executeIntent(parsed.intent, parsed.params, hospitalId)
+      result = await executeIntent(parsed.intent, parsed.params, hospitalId, user.role)
       if (!result) result = await execGeneral(command, contextStr, hospital?.name || 'Hospital')
     }
   } catch (err) {
     result = { success: false, message: err instanceof Error ? err.message : 'Execution error' }
+  }
+
+  if (result?.forbidden) {
+    return NextResponse.json(
+      { error: await translateError('You do not have permission to perform this action') },
+      { status: 403 }
+    )
   }
 
   const duration = Date.now() - startTime

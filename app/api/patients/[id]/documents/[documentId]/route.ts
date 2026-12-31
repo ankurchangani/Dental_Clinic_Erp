@@ -4,18 +4,24 @@ import prisma from '@/lib/prisma'
 import { getStorage, StorageNotFoundError, toStorageKey } from '@/lib/storage'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { protectRoute } from '@/lib/security/arcjet'
 
 // GET /api/patients/[id]/documents/[documentId] - Get/download a specific document
 export async function GET(
   req: NextRequest,
   { params }: { params: Promise<{ id: string; documentId: string }> }
 ) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, hospitalId, user } = await requireAuthAndRole()
 
   if (error || !hospitalId) {
     return (
       error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
     )
+  }
+
+  if (user?.id) {
+    const blocked = await protectRoute(req, 'patients', { userId: user.id })
+    if (blocked) return blocked
   }
 
   try {
@@ -90,12 +96,17 @@ export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string; documentId: string }> }
 ) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, hospitalId, user } = await requireAuthAndRole()
 
   if (error || !hospitalId) {
     return (
       error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
     )
+  }
+
+  if (user?.id) {
+    const blocked = await protectRoute(req, 'patients', { userId: user.id })
+    if (blocked) return blocked
   }
 
   try {
@@ -156,12 +167,17 @@ export async function DELETE(
   req: NextRequest,
   { params }: { params: Promise<{ id: string; documentId: string }> }
 ) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, hospitalId, user } = await requireAuthAndRole()
 
   if (error || !hospitalId) {
     return (
       error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
     )
+  }
+
+  if (user?.id) {
+    const blocked = await protectRoute(req, 'patients', { userId: user.id })
+    if (blocked) return blocked
   }
 
   try {

@@ -38,7 +38,7 @@ export function Header({ user }: HeaderProps) {
   const { mobileOpen, setMobileOpen } = useSidebar()
 
   return (
-    <header className="sticky top-0 z-40 flex h-16 shrink-0 items-center gap-2 sm:gap-4 border-b bg-background px-3 sm:px-4 md:px-6">
+    <header className="sticky top-0 z-40 flex h-16 shrink-0 items-center gap-2 sm:gap-4 border-b border-border/90 bg-card/90 backdrop-blur-md px-3 sm:px-4 md:px-6 transition-colors duration-200">
       {/* Mobile menu button */}
       <Button
         variant="ghost"

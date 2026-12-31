@@ -5,6 +5,7 @@ import { getGateway } from '@/lib/payment-gateways'
 import { reservePendingPayment } from '@/lib/payment-gateways/settle'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { protectRoute } from '@/lib/security/arcjet'
 
 export async function POST(req: NextRequest) {
   try {
@@ -14,6 +15,9 @@ export async function POST(req: NextRequest) {
         error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
       )
     }
+
+    const blocked = await protectRoute(req, 'billing', { userId: user.id })
+    if (blocked) return blocked
 
     const body = await req.json()
     const { invoiceId, amount } = body as {

@@ -174,9 +174,10 @@ describe('9.1 Build Testing', () => {
 describe('9.3 Configuration Testing', () => {
   describe('Required environment variables', () => {
     it('DATABASE_URL is required and has correct format', () => {
-      const dbUrl = process.env.DATABASE_URL || 'mysql://root:password@localhost:3306/dental_erp'
+      const dbUrl =
+        process.env.DATABASE_URL || 'postgresql://root:password@localhost:5432/dental_erp'
       expect(dbUrl).toBeDefined()
-      expect(dbUrl).toContain('mysql://')
+      expect(dbUrl).toMatch(/^postgres(ql)?:\/\//)
     })
 
     it('NEXTAUTH_SECRET is required for session security', () => {

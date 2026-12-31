@@ -4,6 +4,7 @@ import prisma from '@/lib/prisma'
 import { format } from 'date-fns'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { protectRoute } from '@/lib/security/arcjet'
 
 // GET /api/settings/backup - Export database data
 export async function GET(req: NextRequest) {
@@ -12,6 +13,11 @@ export async function GET(req: NextRequest) {
     return (
       error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
     )
+  }
+
+  if (user?.id) {
+    const blocked = await protectRoute(req, 'admin', { userId: user.id })
+    if (blocked) return blocked
   }
 
   try {
@@ -130,11 +136,16 @@ export async function GET(req: NextRequest) {
 
 // POST /api/settings/backup - Get backup statistics
 export async function POST(req: NextRequest) {
-  const { error, hospitalId } = await requireAuthAndRole(['ADMIN'])
+  const { error, user, hospitalId } = await requireAuthAndRole(['ADMIN'])
   if (error || !hospitalId) {
     return (
       error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
     )
+  }
+
+  if (user?.id) {
+    const blocked = await protectRoute(req, 'admin', { userId: user.id })
+    if (blocked) return blocked
   }
 
   try {

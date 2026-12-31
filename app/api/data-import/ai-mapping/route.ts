@@ -6,13 +6,19 @@ import { AI_MODELS } from '@/lib/ai/models'
 import { ENTITY_SCHEMAS } from '@/lib/import/schema-definitions'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { protectRoute } from '@/lib/security/arcjet'
 
 export async function POST(req: NextRequest) {
-  const { error, hospitalId } = await requireAuthAndRole(['ADMIN'])
+  const { error, user, hospitalId } = await requireAuthAndRole(['ADMIN'])
   if (error || !hospitalId)
     return (
       error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
     )
+
+  if (user?.id) {
+    const blocked = await protectRoute(req, 'ai', { userId: user.id })
+    if (blocked) return blocked
+  }
 
   try {
     const { jobId } = await req.json()

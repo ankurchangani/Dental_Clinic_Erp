@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma'
 import { requireAuthAndRole } from '@/lib/api-helpers'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { protectRoute } from '@/lib/security/arcjet'
 
 interface SearchResult {
   id: string
@@ -12,11 +13,16 @@ interface SearchResult {
 }
 
 export async function GET(req: NextRequest) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, user, hospitalId } = await requireAuthAndRole()
   if (error || !hospitalId) {
     return (
       error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
     )
+  }
+
+  if (user?.id) {
+    const blocked = await protectRoute(req, 'admin', { userId: user.id })
+    if (blocked) return blocked
   }
 
   const q = new URL(req.url).searchParams.get('q')?.trim() || ''

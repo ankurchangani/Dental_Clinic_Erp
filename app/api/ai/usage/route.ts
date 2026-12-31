@@ -9,10 +9,16 @@
 import { NextResponse } from 'next/server'
 import { requireAuthAndRole } from '@/lib/api-helpers'
 import { prisma } from '@/lib/prisma'
+import { protectRoute } from '@/lib/security/arcjet'
 
-export async function GET() {
-  const { error, hospitalId } = await requireAuthAndRole(['ADMIN'])
+export async function GET(req: Request) {
+  const { error, user, hospitalId } = await requireAuthAndRole(['ADMIN'])
   if (error) return error
+
+  if (user?.id) {
+    const blocked = await protectRoute(req, 'ai', { userId: user.id })
+    if (blocked) return blocked
+  }
 
   const now = new Date()
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1)

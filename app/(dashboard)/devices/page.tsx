@@ -508,15 +508,20 @@ export default function DevicesPage() {
           <div className="bg-muted/50 p-3 rounded-md font-mono text-xs space-y-1">
             <p>
               <span className="text-green-600 font-semibold">POST</span> /api/devices/register —{' '}
-              {t('apiRegister')}
+              {t('apiRegister')} (Session: ADMIN)
             </p>
             <p>
               <span className="text-blue-600 font-semibold">POST</span> /api/devices/data —{' '}
-              {t('apiPush')}
+              {t('apiPush')} (Header: Authorization: Bearer &lt;DEVICE_API_KEY&gt; or Session)
             </p>
             <p>
               <span className="text-purple-600 font-semibold">GET</span> /api/devices/status —{' '}
-              {t('apiStatus')}
+              {t('apiStatus')} (Session: ADMIN / DOCTOR)
+            </p>
+            <p>
+              <span className="text-purple-600 font-semibold">GET</span>{' '}
+              /api/devices/data?deviceId=&lt;id&gt; — Fetch device readings (Session: ADMIN /
+              DOCTOR)
             </p>
           </div>
           <p>

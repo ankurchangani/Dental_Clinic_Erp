@@ -29,6 +29,7 @@ vi.mock('@/lib/email-helpers', () => ({
 
 import { POST as signupPOST } from '@/app/api/public/signup/route'
 import { POST as verifyPOST, GET as verifyGET } from '@/app/api/public/verify-email/route'
+import { POST as resendPOST } from '@/app/api/public/verify-email/resend/route'
 import { prisma } from '@/lib/prisma'
 import { sendVerificationEmail } from '@/lib/email-helpers'
 
@@ -172,6 +173,43 @@ describe('POST /api/public/signup', () => {
     })
   })
 
+  it('normalizes mixed-case signup email to lowercase for PostgreSQL + Better Auth login compatibility', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue(null)
+
+    const mockTx = {
+      hospital: {
+        create: vi.fn().mockResolvedValue({ id: 'h1', slug: 'test-dental-clinic' }),
+      },
+      user: {
+        create: vi.fn().mockResolvedValue({ id: 'u1', email: 'mehta@example.com' }),
+      },
+      baAccount: {
+        updateMany: vi.fn().mockResolvedValue({ count: 0 }),
+        create: vi.fn().mockResolvedValue({}),
+      },
+    }
+    vi.mocked(prisma.$transaction).mockImplementation(async (fn) => fn(mockTx as any))
+
+    const res = await signupPOST(
+      makeReq('/api/public/signup', 'POST', {
+        ...validSignup,
+        email: 'Mehta@Example.COM',
+      })
+    )
+
+    expect(res.status).toBe(200)
+    expect(prisma.user.findUnique).toHaveBeenCalledWith({
+      where: { email: 'mehta@example.com' },
+    })
+    expect(mockTx.user.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          email: 'mehta@example.com',
+        }),
+      })
+    )
+  })
+
   it('handles email sending failure gracefully', async () => {
     vi.mocked(prisma.user.findUnique).mockResolvedValue(null)
     vi.mocked(sendVerificationEmail).mockResolvedValue(false)
@@ -304,5 +342,56 @@ describe('GET /api/public/verify-email', () => {
     expect(body.valid).toBe(true)
     expect(body.hospitalName).toBe('Test Dental')
     expect(body.email).toBe('admin@test.com')
+  })
+})
+
+// ═════════════════════════════════════════════════════════════════════════════
+// 4. POST /api/public/verify-email/resend
+// ═════════════════════════════════════════════════════════════════════════════
+
+describe('POST /api/public/verify-email/resend', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it('returns 400 for invalid email', async () => {
+    const res = await resendPOST(
+      makeReq('/api/public/verify-email/resend', 'POST', { email: 'not-an-email' })
+    )
+    expect(res.status).toBe(400)
+  })
+
+  it('generates fresh token and sends verification email for unverified hospital', async () => {
+    vi.mocked(prisma.hospital.findFirst).mockResolvedValue({
+      id: 'h1',
+      name: 'Test Dental',
+      email: 'mehta@example.com',
+      emailVerificationToken: 'old-token',
+    } as any)
+    vi.mocked(prisma.hospital.update).mockResolvedValue({} as any)
+    vi.mocked(prisma.user.findFirst).mockResolvedValue({ name: 'Dr. Mehta' } as any)
+    vi.mocked(sendVerificationEmail).mockResolvedValue(true)
+
+    const res = await resendPOST(
+      makeReq('/api/public/verify-email/resend', 'POST', { email: 'Mehta@Example.COM' })
+    )
+    const body = await res.json()
+
+    expect(res.status).toBe(200)
+    expect(body.success).toBe(true)
+    expect(body.emailSent).toBe(true)
+    expect(prisma.hospital.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'h1' },
+        data: expect.objectContaining({
+          emailVerificationToken: 'mock-verification-token-abc123',
+        }),
+      })
+    )
+    expect(sendVerificationEmail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        hospitalId: 'h1',
+        to: 'mehta@example.com',
+        token: 'mock-verification-token-abc123',
+      })
+    )
   })
 })

@@ -7,6 +7,7 @@ import { syncCredentialAccount } from '@/lib/auth-credentials'
 import { PasswordPolicyError, assertPasswordAllowed } from '@/lib/password-policy.server'
 import { redactStaff } from '@/lib/staff-privacy'
 import { translateError } from '@/lib/i18n/api-messages'
+import { protectRoute } from '@/lib/security/arcjet'
 
 // GET - Get single staff member details
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -15,6 +16,11 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     return (
       error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
     )
+  }
+
+  if (session?.user?.id) {
+    const blocked = await protectRoute(request, 'admin', { userId: session.user.id })
+    if (blocked) return blocked
   }
 
   try {
@@ -67,6 +73,11 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     return (
       error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
     )
+  }
+
+  if (session?.user?.id) {
+    const blocked = await protectRoute(request, 'admin', { userId: session.user.id })
+    if (blocked) return blocked
   }
 
   try {
@@ -222,6 +233,11 @@ export async function DELETE(
     return (
       error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
     )
+  }
+
+  if (session?.user?.id) {
+    const blocked = await protectRoute(request, 'admin', { userId: session.user.id })
+    if (blocked) return blocked
   }
 
   try {

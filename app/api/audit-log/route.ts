@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma'
 import { requireAuthAndRole } from '@/lib/api-helpers'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { protectRoute } from '@/lib/security/arcjet'
 
 const MAX_LIMIT = 100
 
@@ -20,11 +21,16 @@ function values(text: string | null): Record<string, unknown> | null {
 // GET /api/audit-log — the clinic's audit log for Reports → Audit Log, newest
 // first. Admins only.
 export async function GET(req: NextRequest) {
-  const { error, hospitalId } = await requireAuthAndRole(['ADMIN'])
+  const { error, user, hospitalId } = await requireAuthAndRole(['ADMIN'])
   if (error || !hospitalId) {
     return (
       error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
     )
+  }
+
+  if (user?.id) {
+    const blocked = await protectRoute(req, 'admin', { userId: user.id })
+    if (blocked) return blocked
   }
 
   try {

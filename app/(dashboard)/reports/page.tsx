@@ -446,9 +446,9 @@ export default function ReportsPage() {
                     <div className="flex items-center justify-between">
                       <span className="text-sm font-medium">{t('male')}</span>
                       <div className="flex items-center gap-2">
-                        <div className="h-2 w-32 bg-blue-100 rounded-full overflow-hidden">
+                        <div className="h-2 w-32 bg-pastel-mint rounded-full overflow-hidden">
                           <div
-                            className="h-full bg-blue-600"
+                            className="h-full bg-primary"
                             style={{
                               width: `${((patientAnalytics?.demographics.male || 0) / (patientAnalytics?.totalPatients || 1)) * 100}%`,
                             }}

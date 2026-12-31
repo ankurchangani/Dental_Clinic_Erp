@@ -7,8 +7,8 @@ import { getModelByTier } from '@/lib/ai/models'
 import { executeIntent } from '@/lib/ai/command-executors'
 import type { ChatMessage } from '@/lib/ai/openrouter'
 import { logger } from '@/lib/logger'
-import { checkRateLimit } from '@/lib/rate-limit'
 import { translateError } from '@/lib/i18n/api-messages'
+import { protectRoute } from '@/lib/security/arcjet'
 
 // ---------------------------------------------------------------------------
 // Intent detection prompt — analyses full conversation to detect actions
@@ -84,12 +84,23 @@ ALSO classify the COMPLEXITY of the user's latest message for cost-optimized mod
 Respond ONLY with JSON:
 {"action": "<name>", "params": {…}, "complexity": "simple"|"complex"}`
 
+const MAX_MESSAGE_CHARS = 8000
+
+function buildConversationTitle(text: string): string {
+  const clean = text.replace(/\s+/g, ' ').trim()
+  if (!clean) return 'New Chat'
+  return clean.length > 60 ? `${clean.slice(0, 57)}...` : clean
+}
+
 export async function POST(req: Request) {
   const { error, user, hospitalId } = await requireAuthAndRole()
   if (error || !user || !hospitalId)
     return (
       error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
     )
+
+  const blocked = await protectRoute(req, 'ai', { userId: user.id })
+  if (blocked) return blocked
 
   let body: {
     messages: ChatMessage[]
@@ -98,6 +109,8 @@ export async function POST(req: Request) {
     skillName?: string
     stream?: boolean
     voiceMode?: boolean
+    conversationId?: string
+    regenerate?: boolean
   }
   try {
     body = await req.json()
@@ -112,6 +125,8 @@ export async function POST(req: Request) {
     skillName,
     stream: shouldStream = true,
     voiceMode = false,
+    conversationId,
+    regenerate = false,
   } = body
 
   if (!Array.isArray(messages) || messages.length === 0) {
@@ -121,19 +136,25 @@ export async function POST(req: Request) {
     )
   }
 
-  try {
-    // Rate-limit: max 100 requests/min per user via the shared limiter.
-    const aiLimit = await checkRateLimit(`ai-chat:${hospitalId}:${user.id}`, 100, 60_000)
-    if (!aiLimit.allowed) {
-      return NextResponse.json(
-        { error: await translateError('Rate limit exceeded. Try again shortly.') },
-        {
-          status: 429,
-          headers: { 'Retry-After': String(Math.ceil(aiLimit.retryAfterMs / 1000)) },
-        }
-      )
-    }
+  const latestMsg = messages[messages.length - 1]
+  if (
+    !latestMsg ||
+    typeof latestMsg.content !== 'string' ||
+    latestMsg.content.trim().length === 0
+  ) {
+    return NextResponse.json(
+      { error: await translateError('Message cannot be empty') },
+      { status: 400 }
+    )
+  }
+  if (latestMsg.content.length > MAX_MESSAGE_CHARS) {
+    return NextResponse.json(
+      { error: await translateError(`Message is too long (max ${MAX_MESSAGE_CHARS} characters)`) },
+      { status: 400 }
+    )
+  }
 
+  try {
     // Build context
     const hospital = await prisma.hospital.findUnique({
       where: { id: hospitalId },
@@ -170,11 +191,12 @@ export async function POST(req: Request) {
       }
       systemContent = skill.systemPrompt(context.hospital.name, contextStr)
     } else {
-      systemContent = `You are the AI assistant for ${context.hospital.name}, a dental hospital management system. You help staff with clinic operations, patient queries, and data analysis.
+      systemContent = `You are the Dental Clinic ERP AI Assistant for ${context.hospital.name}. You help authorized clinic staff with clinic workflows, administrative operations, appointment scheduling, billing explanations, patient communication drafts, and general dental terminology.
 
 IMPORTANT RULES:
-- You MUST NOT share patient data across hospitals
-- Be concise and professional
+- You MUST NOT share patient data across hospitals or invent patient information
+- Do NOT provide definitive medical diagnoses or autonomously prescribe medications/dosages — remind staff that clinical decisions belong to the treating dentist
+- Be concise, accurate, and format structured answers cleanly with Markdown lists when helpful
 - NEVER claim you performed an action unless you see an ACTION RESULT below confirming it
 - You CAN create patients, book appointments, create treatments, invoices, payments, lab orders, prescriptions, and manage inventory through actions
 - When creating a patient, you MUST collect at minimum: firstName, lastName, and phone number before triggering the action
@@ -239,8 +261,17 @@ ${contextStr}`
           messageComplexity = 'complex'
         }
         // For all other actions, keep the complexity from intent detection (defaults to "simple")
-        const result = await executeIntent(parsed.action, parsed.params || {}, hospitalId)
-        if (result) {
+        const result = await executeIntent(
+          parsed.action,
+          parsed.params || {},
+          hospitalId,
+          user.role
+        )
+        if (result?.forbidden) {
+          actionContext = `\n\n--- ACTION DENIED ---
+Action: ${parsed.action}
+Reason: Role ${user.role} is not authorized to perform this action. Inform the user clearly and do NOT claim it succeeded.`
+        } else if (result) {
           actionContext = `\n\n--- ACTION RESULT ---
 Action: ${parsed.action}
 ${JSON.stringify(result, null, 2)}
@@ -257,18 +288,65 @@ IMPORTANT: The above action was ACTUALLY executed in the database. Report the re
       ...messages.slice(-20),
     ]
 
-    // Log interaction (non-blocking — don't let logging failures break the response)
-    prisma.aIConversation
-      .create({
-        data: {
-          hospitalId,
-          userId: user.id,
-          sessionType: skillName ? 'COMMAND' : 'CHAT',
-          messages: messages as any,
-          context: context as any,
-        },
+    const firstUserMsg = messages.find((m) => m.role === 'user')?.content || latestMsg.content
+    const defaultTitle = buildConversationTitle(firstUserMsg)
+    let activeConversationId: string | null = null
+    let activeTitle = defaultTitle
+
+    if (conversationId) {
+      const owned = await prisma.aIConversation.findFirst({
+        where: { id: conversationId, hospitalId, userId: user.id },
+        select: { id: true, title: true },
       })
-      .catch((e: any) => logger.error({ err: e.message }, 'AI conversation log failed'))
+      if (!owned) {
+        return NextResponse.json(
+          { error: await translateError('Conversation not found') },
+          { status: 404 }
+        )
+      }
+      activeConversationId = owned.id
+      activeTitle = owned.title === 'New Chat' ? defaultTitle : owned.title
+      prisma.aIConversation
+        .update({
+          where: { id: owned.id },
+          data: {
+            title: activeTitle,
+            messages: messages as any,
+            context: context as any,
+          },
+        })
+        .catch((e: any) => logger.error({ err: e.message }, 'AI conversation update failed'))
+    } else {
+      try {
+        const created = await prisma.aIConversation.create({
+          data: {
+            hospitalId,
+            userId: user.id,
+            title: defaultTitle,
+            sessionType: skillName ? 'COMMAND' : 'CHAT',
+            messages: messages as any,
+            context: context as any,
+          },
+          select: { id: true, title: true },
+        })
+        activeConversationId = created?.id ?? null
+        if (created?.title) activeTitle = created.title
+      } catch (e: any) {
+        logger.error({ err: e.message }, 'AI conversation log failed')
+      }
+    }
+
+    if (activeConversationId && !regenerate && latestMsg.role === 'user') {
+      prisma.aIMessage
+        .create({
+          data: {
+            conversationId: activeConversationId,
+            role: 'user',
+            content: latestMsg.content,
+          },
+        })
+        .catch((e: any) => logger.error({ err: e.message }, 'AI user message log failed'))
+    }
 
     prisma.auditLog
       .create({
@@ -299,13 +377,98 @@ IMPORTANT: The above action was ACTUALLY executed in the database. Report the re
     }
     const model = getModelByTier(tier)
 
+    const persistAssistantReply = (assistantContent: string) => {
+      if (!assistantContent.trim()) return
+      if (activeConversationId) {
+        prisma.aIMessage
+          .create({
+            data: {
+              conversationId: activeConversationId,
+              role: 'assistant',
+              content: assistantContent,
+            },
+          })
+          .catch((e: any) => logger.error({ err: e.message }, 'AI assistant message log failed'))
+
+        prisma.aIConversation
+          .update({
+            where: { id: activeConversationId },
+            data: {
+              messages: [...messages, { role: 'assistant', content: assistantContent }] as any,
+            },
+          })
+          .catch((e: any) => logger.error({ err: e.message }, 'AI conversation save failed'))
+      }
+    }
+
     try {
       if (shouldStream) {
-        return await streamResponse(allMessages, model)
+        const upstream = await streamResponse(allMessages, { ...model, signal: req.signal })
+        if (!upstream.body) {
+          return upstream
+        }
+        const decoder = new TextDecoder()
+        const encoder = new TextEncoder()
+        let accumulated = ''
+        let metaSent = false
+
+        const tracked = upstream.body.pipeThrough(
+          new TransformStream<Uint8Array, Uint8Array>({
+            transform(chunk, controller) {
+              const text = decoder.decode(chunk, { stream: true })
+              for (const line of text.split('\n')) {
+                const trimmed = line.trim()
+                if (!trimmed.startsWith('data: ')) continue
+                try {
+                  const parsed = JSON.parse(trimmed.slice(6))
+                  if (typeof parsed.text === 'string') {
+                    accumulated += parsed.text
+                  }
+                  if (parsed.done && !metaSent && activeConversationId) {
+                    metaSent = true
+                    controller.enqueue(
+                      encoder.encode(
+                        `data: ${JSON.stringify({
+                          conversationId: activeConversationId,
+                          title: activeTitle,
+                        })}\n\n`
+                      )
+                    )
+                  }
+                } catch {
+                  // non-json SSE line
+                }
+              }
+              controller.enqueue(chunk)
+            },
+            flush(controller) {
+              if (!metaSent && activeConversationId) {
+                controller.enqueue(
+                  encoder.encode(
+                    `data: ${JSON.stringify({
+                      conversationId: activeConversationId,
+                      title: activeTitle,
+                    })}\n\n`
+                  )
+                )
+              }
+              persistAssistantReply(accumulated)
+            },
+          })
+        )
+
+        return new Response(tracked, {
+          status: upstream.status,
+          headers: upstream.headers,
+        })
       }
       // Non-streaming mode for mobile — return complete JSON response
-      const { content } = await complete(allMessages, model)
-      return NextResponse.json({ response: content })
+      const { content } = await complete(allMessages, { ...model, signal: req.signal })
+      persistAssistantReply(content)
+      return NextResponse.json({
+        response: content,
+        ...(activeConversationId && { conversationId: activeConversationId, title: activeTitle }),
+      })
     } catch (err) {
       logger.error({ err }, 'AI response error:')
       return NextResponse.json(

@@ -42,7 +42,7 @@ export default function SignupPage() {
         .object({
           hospitalName: z.string().min(2, t('vHospitalName')),
           adminName: z.string().min(2, t('vAdminName')),
-          email: z.string().email(t('vEmail')),
+          email: z.string().trim().email(t('vEmail')),
           phone: z.string().min(10, t('vPhone')),
           password: z.string().min(8, t('vPassword')),
           confirmPassword: z.string(),
@@ -68,6 +68,8 @@ export default function SignupPage() {
     if (busy) return
     setIsLoading(true)
 
+    const normalizedEmail = data.email.trim().toLowerCase()
+
     try {
       const response = await fetch('/api/public/signup', {
         method: 'POST',
@@ -75,7 +77,7 @@ export default function SignupPage() {
         body: JSON.stringify({
           hospitalName: data.hospitalName,
           adminName: data.adminName,
-          email: data.email,
+          email: normalizedEmail,
           phone: data.phone,
           password: data.password,
         }),
@@ -95,11 +97,12 @@ export default function SignupPage() {
       setIsSuccess(true)
       toast({
         title: t('accountCreated'),
-        description: t('checkEmail'),
+        description: result.emailSent === false ? result.message : t('checkEmail'),
       })
 
       // Redirect to verification pending page
-      router.push(`/verify-email?email=${encodeURIComponent(data.email)}`)
+      const emailSentQuery = result.emailSent === false ? '&emailSent=0' : ''
+      router.push(`/verify-email?email=${encodeURIComponent(normalizedEmail)}${emailSentQuery}`)
     } catch {
       toast({
         variant: 'destructive',

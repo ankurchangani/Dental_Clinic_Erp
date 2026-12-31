@@ -4,6 +4,7 @@ import prisma from '@/lib/prisma'
 import { z } from 'zod'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { protectRoute } from '@/lib/security/arcjet'
 
 const updateSettingSchema = z.object({
   key: z.string(),
@@ -14,11 +15,16 @@ const updateSettingSchema = z.object({
 
 // GET /api/settings - Get all settings or by category
 export async function GET(req: NextRequest) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, user, hospitalId } = await requireAuthAndRole()
   if (error || !hospitalId) {
     return (
       error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
     )
+  }
+
+  if (user?.id) {
+    const blocked = await protectRoute(req, 'admin', { userId: user.id })
+    if (blocked) return blocked
   }
 
   try {
@@ -61,11 +67,16 @@ export async function GET(req: NextRequest) {
 
 // POST /api/settings - Create or update a setting
 export async function POST(req: NextRequest) {
-  const { error, hospitalId } = await requireAuthAndRole(['ADMIN'])
+  const { error, user, hospitalId } = await requireAuthAndRole(['ADMIN'])
   if (error || !hospitalId) {
     return (
       error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
     )
+  }
+
+  if (user?.id) {
+    const blocked = await protectRoute(req, 'admin', { userId: user.id })
+    if (blocked) return blocked
   }
 
   try {
@@ -104,11 +115,16 @@ export async function POST(req: NextRequest) {
 
 // PUT /api/settings - Bulk update settings
 export async function PUT(req: NextRequest) {
-  const { error, hospitalId } = await requireAuthAndRole(['ADMIN'])
+  const { error, user, hospitalId } = await requireAuthAndRole(['ADMIN'])
   if (error || !hospitalId) {
     return (
       error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
     )
+  }
+
+  if (user?.id) {
+    const blocked = await protectRoute(req, 'admin', { userId: user.id })
+    if (blocked) return blocked
   }
 
   try {

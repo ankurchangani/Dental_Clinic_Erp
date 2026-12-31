@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireAuthAndRole } from '@/lib/api-helpers'
 import { getAuthUrl } from '@/lib/services/google-calendar'
+import { createSignedOAuthState, getOAuthCookieName } from '@/lib/services/oauth-state'
 import { translateError } from '@/lib/i18n/api-messages'
 
 // GET /api/integrations/google-calendar/auth — Redirect to Google OAuth
-export async function GET(req: NextRequest) {
+export async function GET(_req: NextRequest) {
   const { error, session } = await requireAuthAndRole()
-  if (error || !session) {
+  if (error || !session || !session.user.hospitalId) {
     return (
       error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
     )
@@ -19,15 +20,21 @@ export async function GET(req: NextRequest) {
     )
   }
 
-  // State contains userId + hospitalId for the callback
-  const state = Buffer.from(
-    JSON.stringify({
-      userId: session.user.id,
-      hospitalId: session.user.hospitalId,
-    })
-  ).toString('base64url')
+  const { state, nonce } = createSignedOAuthState({
+    userId: session.user.id,
+    hospitalId: session.user.hospitalId,
+    provider: 'GOOGLE',
+  })
 
   const authUrl = getAuthUrl(state)
+  const response = NextResponse.json({ authUrl })
+  response.cookies.set(getOAuthCookieName('GOOGLE'), nonce, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production',
+    path: '/',
+    maxAge: 600,
+  })
 
-  return NextResponse.json({ authUrl })
+  return response
 }

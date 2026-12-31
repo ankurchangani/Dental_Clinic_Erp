@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma'
 import { LabOrderStatus, Prisma } from '@/lib/generated/prisma/client'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { protectRoute } from '@/lib/security/arcjet'
 
 const LAB_ORDER_STATUSES = Object.values(LabOrderStatus) as string[]
 
@@ -22,6 +23,11 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     return (
       error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
     )
+  }
+
+  if (session?.user?.id) {
+    const blocked = await protectRoute(request, 'clinical', { userId: session.user.id })
+    if (blocked) return blocked
   }
 
   try {

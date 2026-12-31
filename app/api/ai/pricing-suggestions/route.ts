@@ -7,6 +7,7 @@ import { getSkill } from '@/lib/ai/skills'
 import { logger } from '@/lib/logger'
 import { ceilToUTCDay } from '@/lib/date-column'
 import { translateError } from '@/lib/i18n/api-messages'
+import { protectRoute } from '@/lib/security/arcjet'
 
 /**
  * GET /api/ai/pricing-suggestions — AI-powered pricing recommendations
@@ -15,6 +16,11 @@ export async function GET(request: NextRequest) {
   try {
     const { error, user, hospitalId } = await requireAuthAndRole(['ADMIN'])
     if (error) return error
+
+    if (user?.id) {
+      const blocked = await protectRoute(request, 'ai', { userId: user.id })
+      if (blocked) return blocked
+    }
 
     const skill = getSkill('dynamic-pricing')
     if (!skill) {

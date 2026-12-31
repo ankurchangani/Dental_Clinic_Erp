@@ -74,9 +74,17 @@ const oidcPlugins = oidcEnabled
   : []
 
 export const auth = betterAuth({
-  database: prismaAdapter(prisma, { provider: 'mysql' }),
+  database: prismaAdapter(prisma, { provider: 'postgresql' }),
   secret: process.env.NEXTAUTH_SECRET,
   baseURL: process.env.NEXTAUTH_URL || process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000',
+  trustedOrigins: [
+    process.env.NEXTAUTH_URL,
+    process.env.NEXT_PUBLIC_APP_URL,
+    ...(process.env.VERCEL_URL ? [`https://${process.env.VERCEL_URL}`] : []),
+    ...(process.env.NODE_ENV !== 'production'
+      ? ['http://localhost:3000', 'http://127.0.0.1:3000']
+      : []),
+  ].filter((origin): origin is string => Boolean(origin)),
 
   emailAndPassword: {
     enabled: true,
@@ -127,20 +135,11 @@ export const auth = betterAuth({
   },
   verification: { modelName: 'BaVerification' },
 
-  // Built-in brute-force protection (11.3): throttle auth endpoints. Login gets
-  // a tight window; the rest of /api/auth uses the default.
+  // Rate limiting on /api/auth/* is enforced by Arcjet in
+  // app/api/auth/[...all]/route.ts (login 5/min/IP, password reset 3/15m/IP)
+  // so duplicate limiters are not stacked on auth routes.
   rateLimit: {
-    enabled: true,
-    window: 60,
-    max: 100,
-    customRules: {
-      '/sign-in/email': { window: 60, max: 5 },
-      '/sign-in/oauth2': { window: 60, max: 10 },
-      // Each request sends an email.
-      '/request-password-reset': { window: 60, max: 3 },
-      '/reset-password': { window: 60, max: 10 },
-      '/change-password': { window: 60, max: 5 },
-    },
+    enabled: false,
   },
 
   // A new password (change or reset) must follow the clinic's rules.

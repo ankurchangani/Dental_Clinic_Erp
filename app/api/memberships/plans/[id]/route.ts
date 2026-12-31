@@ -64,17 +64,20 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
 
     const { id } = await params
     const body = await request.json()
+    const rawDuration = body.duration ?? body.durationMonths
 
     const updated = await prisma.membershipPlan.updateMany({
       where: { id, hospitalId },
       data: {
         ...(body.name !== undefined && { name: body.name.trim() }),
         ...(body.description !== undefined && { description: body.description }),
-        ...(body.price !== undefined && { price: body.price }),
-        ...(body.duration !== undefined && { duration: body.duration }),
+        ...(body.price !== undefined && { price: Number(body.price) }),
+        ...(rawDuration !== undefined && { duration: Number(rawDuration) }),
         ...(body.benefits !== undefined && { benefits: body.benefits }),
-        ...(body.maxMembers !== undefined && { maxMembers: body.maxMembers }),
-        ...(body.isActive !== undefined && { isActive: body.isActive }),
+        ...(body.maxMembers !== undefined && {
+          maxMembers: body.maxMembers ? Number(body.maxMembers) : null,
+        }),
+        ...(body.isActive !== undefined && { isActive: Boolean(body.isActive) }),
       },
     })
 

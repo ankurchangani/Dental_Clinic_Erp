@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { prisma } from '@/lib/prisma'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { protectRoute } from '@/lib/security/arcjet'
 
 const verifySchema = z.object({
   token: z.string().min(1, 'Token is required'),
@@ -10,6 +11,9 @@ const verifySchema = z.object({
 
 export async function POST(request: Request) {
   try {
+    const blocked = await protectRoute(request, 'authEmailVerify')
+    if (blocked) return blocked
+
     const body = await request.json()
     const validated = verifySchema.safeParse(body)
 
@@ -45,6 +49,20 @@ export async function POST(request: Request) {
       },
     })
 
+    const adminUser = await prisma.user.findFirst({
+      where: { hospitalId: hospital.id, email: hospital.email },
+      select: { id: true },
+    })
+    if (adminUser) {
+      await prisma.user.update({
+        where: { id: adminUser.id },
+        data: {
+          emailVerified: new Date(),
+          emailVerifiedBa: true,
+        },
+      })
+    }
+
     return NextResponse.json({
       success: true,
       message: 'Email verified successfully. You can now log in.',
@@ -62,6 +80,9 @@ export async function POST(request: Request) {
 // GET endpoint to check token validity
 export async function GET(request: Request) {
   try {
+    const blocked = await protectRoute(request, 'authEmailVerify')
+    if (blocked) return blocked
+
     const { searchParams } = new URL(request.url)
     const token = searchParams.get('token')
 

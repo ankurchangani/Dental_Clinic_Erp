@@ -5,6 +5,7 @@ import { complete } from '@/lib/ai/openrouter'
 import { getModelByTier } from '@/lib/ai/models'
 import { extractJSON } from '@/lib/ai/openrouter'
 import { translateError } from '@/lib/i18n/api-messages'
+import { protectRoute } from '@/lib/security/arcjet'
 
 /**
  * GET /api/ai/insights – fetch recent, non-dismissed insights
@@ -19,6 +20,9 @@ export async function GET(req: NextRequest) {
     return (
       error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
     )
+
+  const blocked = await protectRoute(req, 'ai', { userId: user.id })
+  if (blocked) return blocked
 
   const category = req.nextUrl.searchParams.get('category')
   const where: any = { hospitalId, dismissed: false }
@@ -42,6 +46,9 @@ export async function POST(req: Request) {
     return (
       error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
     )
+
+  const blocked = await protectRoute(req, 'ai', { userId: user.id })
+  if (blocked) return blocked
 
   // Gather clinic data for the analysis window (last 30 days)
   const thirtyDaysAgo = new Date()
@@ -149,6 +156,9 @@ export async function PUT(req: Request) {
     return (
       error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
     )
+
+  const blocked = await protectRoute(req, 'ai', { userId: user.id })
+  if (blocked) return blocked
 
   let body: { id: string; dismissed?: boolean; actionTaken?: boolean }
   try {

@@ -4,6 +4,7 @@ import { getAuthenticatedHospital } from '@/lib/api-helpers'
 import { randomBytes } from 'crypto'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { protectRoute } from '@/lib/security/arcjet'
 
 /**
  * POST: Generate a short-lived payment link for an invoice.
@@ -17,6 +18,9 @@ export async function POST(req: NextRequest) {
         error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
       )
     }
+
+    const blocked = await protectRoute(req, 'billing', { userId: user.id })
+    if (blocked) return blocked
 
     const body = await req.json()
     const { invoiceId } = body as { invoiceId: string }

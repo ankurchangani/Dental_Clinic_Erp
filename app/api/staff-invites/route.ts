@@ -6,6 +6,7 @@ import { Role, StaffInviteStatus } from '@/lib/generated/prisma/enums'
 import { sendInviteEmail } from '@/lib/email-helpers'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { protectRoute } from '@/lib/security/arcjet'
 
 const inviteSchema = z.object({
   email: z.string().email('Please enter a valid email address'),
@@ -23,6 +24,11 @@ export async function POST(request: Request) {
     )
   }
 
+  if (user?.id) {
+    const blocked = await protectRoute(request, 'admin', { userId: user.id })
+    if (blocked) return blocked
+  }
+
   try {
     const body = await request.json()
     const validated = inviteSchema.safeParse(body)
@@ -34,7 +40,8 @@ export async function POST(request: Request) {
       )
     }
 
-    const { email, name, role } = validated.data
+    const { email: rawEmail, name, role } = validated.data
+    const email = rawEmail.trim().toLowerCase()
 
     // Check staff limit
     const staffLimit = await checkStaffLimit(hospitalId)
@@ -143,13 +150,18 @@ export async function POST(request: Request) {
 }
 
 // List all invites for the hospital
-export async function GET() {
-  const { error, hospitalId } = await requireAuthAndRole(['ADMIN'])
+export async function GET(request: Request) {
+  const { error, user, hospitalId } = await requireAuthAndRole(['ADMIN'])
 
   if (error || !hospitalId) {
     return (
       error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
     )
+  }
+
+  if (user?.id) {
+    const blocked = await protectRoute(request, 'admin', { userId: user.id })
+    if (blocked) return blocked
   }
 
   try {

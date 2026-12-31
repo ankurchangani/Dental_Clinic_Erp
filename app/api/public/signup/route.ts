@@ -8,6 +8,7 @@ import { sendVerificationEmail } from '@/lib/email-helpers'
 import { logger } from '@/lib/logger'
 import { syncCredentialAccount } from '@/lib/auth-credentials'
 import { translateError } from '@/lib/i18n/api-messages'
+import { protectRoute } from '@/lib/security/arcjet'
 
 const signupSchema = z.object({
   hospitalName: z.string().min(2, 'Hospital name must be at least 2 characters'),
@@ -19,6 +20,9 @@ const signupSchema = z.object({
 
 export async function POST(request: Request) {
   try {
+    const blocked = await protectRoute(request, 'authSignup')
+    if (blocked) return blocked
+
     const body = await request.json()
     const validated = signupSchema.safeParse(body)
 
@@ -29,7 +33,8 @@ export async function POST(request: Request) {
       )
     }
 
-    const { hospitalName, adminName, email, phone, password } = validated.data
+    const { hospitalName, adminName, email: rawEmail, phone, password } = validated.data
+    const email = rawEmail.trim().toLowerCase()
 
     // Check if email already exists
     const existingUser = await prisma.user.findUnique({

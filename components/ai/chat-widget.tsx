@@ -4,6 +4,7 @@ import { useState, useRef, useEffect } from 'react'
 import { usePathname } from 'next/navigation'
 import { useTranslations, useLocale } from 'next-intl'
 import { useAI } from './ai-provider'
+import { MarkdownMessage } from './markdown-message'
 import { useWebVoice } from '@/hooks/use-web-voice'
 import { cn } from '@/lib/utils'
 import { useAnimatedPresence } from '@/components/ui/motion'
@@ -102,7 +103,7 @@ export function ChatWidget() {
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const prevMsgCountRef = useRef(0)
   const pathname = usePathname()
-  const { chatMessages, chatLoading, sendChat, clearChat } = useAI()
+  const { chatMessages, chatLoading, sendChat, stopGeneration, clearChat } = useAI()
   const { mounted: panelMounted, state: panelState } = useAnimatedPresence(open, 200)
   const { contextSafe } = useGSAP()
 
@@ -356,13 +357,17 @@ export function ChatWidget() {
                 >
                   <div
                     className={cn(
-                      'max-w-[85%] rounded-lg px-3 py-2 text-sm leading-relaxed',
+                      'max-w-[88%] px-3.5 py-2.5 text-sm leading-relaxed',
                       msg.role === 'user'
-                        ? 'bg-primary text-primary-foreground'
-                        : 'bg-muted text-foreground'
+                        ? 'rounded-2xl rounded-tr-xs bg-primary text-primary-foreground shadow-xs'
+                        : 'rounded-2xl rounded-tl-xs border border-border/90 bg-card text-foreground shadow-2xs'
                     )}
                   >
-                    {msg.content}
+                    {msg.role === 'assistant' ? (
+                      <MarkdownMessage content={msg.content} />
+                    ) : (
+                      <span className="whitespace-pre-wrap wrap-break-word">{msg.content}</span>
+                    )}
                     {isStreaming && !isEmpty && <BlinkingCursor />}
                   </div>
                 </div>
@@ -372,7 +377,7 @@ export function ChatWidget() {
             {/* Typing indicator */}
             {chatLoading && isLastAssistantEmpty && (
               <div className="flex justify-start">
-                <div className="bg-muted text-muted-foreground rounded-lg px-4 py-2.5">
+                <div className="rounded-2xl rounded-tl-xs border border-border/90 bg-card text-muted-foreground px-4 py-2.5 shadow-2xs">
                   <TypingDots />
                 </div>
               </div>
@@ -431,13 +436,24 @@ export function ChatWidget() {
                 <MicIcon listening={listening} />
               </button>
             )}
-            <button
-              onClick={handleSend}
-              disabled={chatLoading || !input.trim()}
-              className="rounded-md bg-primary px-3 py-2 text-primary-foreground text-sm transition-[color,background-color,opacity,box-shadow,transform] duration-200 disabled:opacity-40 hover:-translate-y-0.5 hover:opacity-90 hover:shadow-sm active:scale-[0.98] disabled:hover:translate-y-0 disabled:active:scale-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              {t('send')}
-            </button>
+            {chatLoading ? (
+              <button
+                type="button"
+                onClick={stopGeneration}
+                className="rounded-md bg-destructive px-3 py-2 text-destructive-foreground text-sm hover:opacity-90 transition-opacity"
+                aria-label="Stop generating"
+              >
+                Stop
+              </button>
+            ) : (
+              <button
+                onClick={handleSend}
+                disabled={!input.trim()}
+                className="rounded-md bg-primary px-3 py-2 text-primary-foreground text-sm transition-[color,background-color,opacity,box-shadow,transform] duration-200 disabled:opacity-40 hover:-translate-y-0.5 hover:opacity-90 hover:shadow-sm active:scale-[0.98] disabled:hover:translate-y-0 disabled:active:scale-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                {t('send')}
+              </button>
+            )}
           </div>
         </div>
       )}

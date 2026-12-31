@@ -10,9 +10,9 @@ generator client {
 }
 
 // The connection URL is in prisma.config.ts (for the CLI) and lib/prisma.ts
-// (for the app, through the MariaDB driver adapter).
+// (for the app, through the PostgreSQL driver adapter).
 datasource db {
-  provider = "mysql"
+  provider = "postgresql"
 }
 
 // ==================== MULTI-TENANCY ====================
@@ -2392,6 +2392,7 @@ model AIConversation {
   id          String        @id @default(cuid())
   hospitalId  String
   userId      String
+  title       String        @default("New Chat")
   sessionType AISessionType
   messages    Json
   context     Json
@@ -2399,11 +2400,25 @@ model AIConversation {
   createdAt   DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
 
-  hospital Hospital @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
-  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  hospital   Hospital    @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  aiMessages AIMessage[]
 
   @@index([hospitalId])
   @@index([userId])
+  @@index([createdAt])
+}
+
+model AIMessage {
+  id             String         @id @default(cuid())
+  conversationId String
+  role           String
+  content        String         @db.Text
+  createdAt      DateTime       @default(now())
+
+  conversation   AIConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId])
   @@index([createdAt])
 }
 
@@ -2497,7 +2512,7 @@ model FormSubmission {
   appointmentId String?
 
   data      Json // Submitted form data
-  signature String?   @db.LongText
+  signature String?   @db.Text
   signedAt  DateTime?
   ipAddress String?
 
@@ -2989,7 +3004,7 @@ model DataImportJob {
 
   signedOffAt DateTime?
   completedAt DateTime?
-  errorLog    String?   @db.LongText
+  errorLog    String?   @db.Text
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

@@ -1,6 +1,6 @@
 /**
  * Theme-aware chart colors using CSS variables.
- * These resolve to the --chart-N variables defined in globals.css.
+ * These resolve to the --chart-N and semantic variables defined in globals.css.
  */
 export const CHART_COLORS = [
   'hsl(var(--chart-1))',
@@ -14,9 +14,9 @@ export const CHART_COLORS = [
 /** Semantic chart colors for common use cases */
 export const CHART_SEMANTIC = {
   primary: 'hsl(var(--primary))',
-  success: 'hsl(160, 60%, 45%)',
-  warning: 'hsl(35, 92%, 55%)',
-  danger: 'hsl(0, 84%, 60%)',
-  info: 'hsl(210, 60%, 50%)',
+  success: 'hsl(var(--success))',
+  warning: 'hsl(var(--warning))',
+  danger: 'hsl(var(--danger))',
+  info: 'hsl(var(--info))',
   muted: 'hsl(var(--muted-foreground))',
 } as const

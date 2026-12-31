@@ -21,8 +21,8 @@ export function EmptyState({
 }: EmptyStateProps) {
   return (
     <div className="flex flex-col items-center justify-center py-16 px-4 text-center animate-fade-up">
-      <div className="rounded-full bg-muted p-4 mb-4 transition-transform duration-200 hover:scale-105">
-        <Icon className="h-8 w-8 text-muted-foreground" />
+      <div className="rounded-2xl bg-pastel-mint p-4 mb-4 transition-transform duration-200 hover:scale-105">
+        <Icon className="h-8 w-8 text-primary" />
       </div>
       <h3 className="text-lg font-semibold mb-1">{title}</h3>
       <p className="text-muted-foreground text-sm max-w-sm mb-6">{description}</p>

@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma'
 import { complete, extractJSON } from '@/lib/ai/openrouter'
 import { getModelByTier } from '@/lib/ai/models'
 import { translateError } from '@/lib/i18n/api-messages'
+import { protectRoute } from '@/lib/security/arcjet'
 
 /**
  * Whitelisted query specs — maps "model" names to safe Prisma query builders.
@@ -118,6 +119,9 @@ export async function POST(req: Request) {
     return (
       error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
     )
+
+  const blocked = await protectRoute(req, 'ai', { userId: user.id })
+  if (blocked) return blocked
 
   let body: { query: string }
   try {

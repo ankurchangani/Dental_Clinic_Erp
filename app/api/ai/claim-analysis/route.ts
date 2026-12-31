@@ -5,6 +5,7 @@ import { complete, extractJSON } from '@/lib/ai/openrouter'
 import { getModelByTier } from '@/lib/ai/models'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { protectRoute } from '@/lib/security/arcjet'
 
 /**
  * POST /api/ai/claim-analysis
@@ -16,6 +17,11 @@ export async function POST(req: Request) {
     const { session, hospitalId } = await requireAuthAndRole(['ADMIN', 'ACCOUNTANT'])
     if (!hospitalId || !session) {
       return NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
+    }
+
+    if (session.user?.id) {
+      const blocked = await protectRoute(req, 'ai', { userId: session.user.id })
+      if (blocked) return blocked
     }
 
     const { claimId } = await req.json()

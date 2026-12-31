@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma'
 import { requireAuthAndRole } from '@/lib/api-helpers'
 import { createRoom } from '@/lib/services/video.service'
 import { translateError } from '@/lib/i18n/api-messages'
+import { protectRoute } from '@/lib/security/arcjet'
 
 /**
  * GET /api/video/consultations
@@ -10,8 +11,13 @@ import { translateError } from '@/lib/i18n/api-messages'
  * Filters: status, doctorId, patientId, date range
  */
 export async function GET(req: Request) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, user, hospitalId } = await requireAuthAndRole()
   if (error) return error
+
+  if (user?.id) {
+    const blocked = await protectRoute(req, 'clinical', { userId: user.id })
+    if (blocked) return blocked
+  }
 
   const { searchParams } = new URL(req.url)
   const page = Math.max(1, parseInt(searchParams.get('page') || '1'))
@@ -73,8 +79,13 @@ export async function GET(req: Request) {
  * Create a new video consultation (optionally linked to an appointment).
  */
 export async function POST(req: Request) {
-  const { error, hospitalId } = await requireAuthAndRole(['ADMIN', 'DOCTOR', 'RECEPTIONIST'])
+  const { error, user, hospitalId } = await requireAuthAndRole(['ADMIN', 'DOCTOR', 'RECEPTIONIST'])
   if (error) return error
+
+  if (user?.id) {
+    const blocked = await protectRoute(req, 'clinical', { userId: user.id })
+    if (blocked) return blocked
+  }
 
   const body = await req.json()
   const { appointmentId, patientId, doctorId, scheduledAt, notes } = body

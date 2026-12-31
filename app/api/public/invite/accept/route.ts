@@ -11,6 +11,7 @@ import {
   getPasswordPolicy,
 } from '@/lib/password-policy.server'
 import { translateError } from '@/lib/i18n/api-messages'
+import { protectRoute } from '@/lib/security/arcjet'
 
 const acceptInviteSchema = z.object({
   token: z.string().min(1, 'Token is required'),
@@ -22,6 +23,9 @@ const acceptInviteSchema = z.object({
 // Accept an invite and create user account
 export async function POST(request: Request) {
   try {
+    const blocked = await protectRoute(request, 'authEmailVerify')
+    if (blocked) return blocked
+
     const body = await request.json()
     const validated = acceptInviteSchema.safeParse(body)
 
@@ -76,9 +80,11 @@ export async function POST(request: Request) {
       )
     }
 
+    const normalizedEmail = invite.email.trim().toLowerCase()
+
     // Check if email already exists
     const existingUser = await prisma.user.findUnique({
-      where: { email: invite.email },
+      where: { email: normalizedEmail },
     })
 
     if (existingUser) {
@@ -115,8 +121,8 @@ export async function POST(request: Request) {
       // Create the user
       const user = await tx.user.create({
         data: {
-          email: invite.email,
-          name: invite.name ?? invite.email.split('@')[0],
+          email: normalizedEmail,
+          name: invite.name ?? normalizedEmail.split('@')[0],
           password: hashedPassword,
           phone,
           role: invite.role as Role,
@@ -126,9 +132,9 @@ export async function POST(request: Request) {
           staff: {
             create: {
               employeeId,
-              firstName: (invite.name ?? invite.email.split('@')[0]).split(' ')[0],
+              firstName: (invite.name ?? normalizedEmail.split('@')[0]).split(' ')[0],
               lastName: (invite.name ?? '').split(' ').slice(1).join(' ') || '',
-              email: invite.email,
+              email: normalizedEmail,
               phone,
               hospitalId: invite.hospitalId,
             },
@@ -163,6 +169,9 @@ export async function POST(request: Request) {
 // GET endpoint to validate token and get invite details
 export async function GET(request: Request) {
   try {
+    const blocked = await protectRoute(request, 'authEmailVerify')
+    if (blocked) return blocked
+
     const { searchParams } = new URL(request.url)
     const token = searchParams.get('token')
 

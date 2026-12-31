@@ -43,6 +43,17 @@
   --color-card: hsl(var(--card));
   --color-card-foreground: hsl(var(--card-foreground));
 
+  --color-pastel-mint: hsl(var(--pastel-mint));
+  --color-pastel-blue: hsl(var(--pastel-blue));
+  --color-pastel-lavender: hsl(var(--pastel-lavender));
+  --color-pastel-amber: hsl(var(--pastel-amber));
+  --color-pastel-coral: hsl(var(--pastel-coral));
+
+  --color-success: hsl(var(--success));
+  --color-warning: hsl(var(--warning));
+  --color-danger: hsl(var(--danger));
+  --color-info: hsl(var(--info));
+
   --radius-lg: var(--radius);
   --radius-md: calc(var(--radius) - 2px);
   --radius-sm: calc(var(--radius) - 4px);
@@ -232,7 +243,7 @@
   ::before,
   ::backdrop,
   ::file-selector-button {
-    border-color: var(--color-gray-200, currentcolor);
+    border-color: hsl(var(--border));
   }
 }
 
@@ -241,15 +252,15 @@
   written against.
 */
 @theme {
-  /* A ring without a color utility: v3's blue-500 at 50%, not currentcolor. */
-  --default-ring-color: rgb(59 130 246 / 0.5);
+  /* A ring without a color utility: primary clinical teal at 45%. */
+  --default-ring-color: rgb(15 118 110 / 0.45);
 }
 
 @layer base {
-  /* Placeholders without a placeholder utility: v3's gray-400. */
+  /* Placeholders without a placeholder utility. */
   input::placeholder,
   textarea::placeholder {
-    color: #9ca3af;
+    color: hsl(var(--muted-foreground));
   }
 
   /* v3 gave buttons a pointer cursor; v4 leaves the default arrow. */
@@ -455,62 +466,90 @@
 
 @layer base {
   :root {
-    --background: 0 0% 100%;
-    --foreground: 222.2 84% 4.9%;
-    --card: 0 0% 100%;
-    --card-foreground: 222.2 84% 4.9%;
-    --popover: 0 0% 100%;
-    --popover-foreground: 222.2 84% 4.9%;
-    --primary: 199 89% 48%;
-    --primary-foreground: 210 40% 98%;
-    --secondary: 210 40% 96.1%;
-    --secondary-foreground: 222.2 47.4% 11.2%;
-    --muted: 210 40% 96.1%;
-    --muted-foreground: 215.4 16.3% 46.9%;
-    --accent: 210 40% 96.1%;
-    --accent-foreground: 222.2 47.4% 11.2%;
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 214.3 31.8% 91.4%;
-    --input: 214.3 31.8% 91.4%;
-    --ring: 199 89% 48%;
-    --radius: 0.5rem;
+    /* Clinical Teal + Warm Ivory + Soft Mint + Champagne Amber (Light Mode) */
+    --background: 80 20% 97%; /* #F7F8F5 */
+    --foreground: 177 30% 13%; /* #172B2A */
+    --card: 0 0% 100%; /* #FFFFFF */
+    --card-foreground: 177 30% 13%; /* #172B2A */
+    --popover: 0 0% 100%; /* #FFFFFF */
+    --popover-foreground: 177 30% 13%; /* #172B2A */
+    --primary: 175 77% 26%; /* #0F766E */
+    --primary-dark: 176 64% 22%; /* #145A55 */
+    --primary-foreground: 0 0% 100%; /* #FFFFFF */
+    --secondary: 166 49% 91%; /* #DDF3EE */
+    --secondary-foreground: 177 30% 13%; /* #172B2A */
+    --muted: 155 18% 93%;
+    --muted-foreground: 165 7% 47%; /* #71817D */
+    --accent: 166 49% 91%; /* #DDF3EE */
+    --accent-foreground: 176 64% 22%; /* #145A55 */
+    --destructive: 0 51% 51%; /* #C24141 */
+    --destructive-foreground: 0 0% 100%;
+    --border: 150 20% 91%; /* #E3EBE7 */
+    --input: 150 20% 88%;
+    --ring: 175 77% 26%; /* #0F766E */
+    --radius: 0.75rem;
+
+    /* Pastel Surfaces & Semantic Status */
+    --pastel-mint: 166 49% 91%; /* #DDF3EE */
+    --pastel-blue: 220 100% 95%; /* #E8F0FF */
+    --pastel-lavender: 254 89% 95%; /* #EEEAFE */
+    --pastel-amber: 38 100% 93%; /* #FFF1D9 */
+    --pastel-coral: 8 79% 95%; /* #FCE8E5 */
+    --success: 158 71% 30%; /* #16845B */
+    --warning: 35 71% 42%; /* #B7791F */
+    --danger: 0 51% 51%; /* #C24141 */
+    --info: 217 55% 47%; /* #3568B8 */
+
     /* Chart colors */
-    --chart-1: 199 89% 48%;
-    --chart-2: 160 60% 45%;
-    --chart-3: 262 52% 55%;
-    --chart-4: 35 92% 55%;
-    --chart-5: 346 77% 50%;
-    --chart-6: 210 60% 50%;
+    --chart-1: 175 77% 26%;
+    --chart-2: 158 71% 30%;
+    --chart-3: 35 71% 42%;
+    --chart-4: 217 55% 47%;
+    --chart-5: 254 45% 58%;
+    --chart-6: 0 51% 51%;
   }
 
   .dark {
-    --background: 222.2 84% 4.9%;
-    --foreground: 210 40% 98%;
-    --card: 222.2 84% 4.9%;
-    --card-foreground: 210 40% 98%;
-    --popover: 222.2 84% 4.9%;
-    --popover-foreground: 210 40% 98%;
-    --primary: 199 89% 48%;
-    --primary-foreground: 222.2 47.4% 11.2%;
-    --secondary: 217.2 32.6% 17.5%;
-    --secondary-foreground: 210 40% 98%;
-    --muted: 217.2 32.6% 17.5%;
-    --muted-foreground: 215 20.2% 65.1%;
-    --accent: 217.2 32.6% 17.5%;
-    --accent-foreground: 210 40% 98%;
-    --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 217.2 32.6% 17.5%;
-    --input: 217.2 32.6% 17.5%;
-    --ring: 199 89% 48%;
+    /* Clinical Teal + Deep Green-Charcoal (Dark Mode) */
+    --background: 175 26% 8%; /* #101B1A */
+    --foreground: 153 24% 92%; /* #E5EEEA */
+    --card: 167 21% 13%; /* #1B2926 */
+    --card-foreground: 153 24% 92%; /* #E5EEEA */
+    --popover: 167 21% 13%; /* #1B2926 */
+    --popover-foreground: 153 24% 92%; /* #E5EEEA */
+    --primary: 173 56% 32%; /* #247F75 */
+    --primary-dark: 175 60% 26%;
+    --primary-foreground: 150 30% 98%;
+    --secondary: 164 25% 21%; /* #29443D */
+    --secondary-foreground: 153 24% 92%; /* #E5EEEA */
+    --muted: 167 20% 17%;
+    --muted-foreground: 154 10% 68%; /* #A5B5AE */
+    --accent: 164 25% 21%; /* #29443D */
+    --accent-foreground: 153 24% 92%; /* #E5EEEA */
+    --destructive: 0 80% 70%; /* #F07878 */
+    --destructive-foreground: 175 26% 8%;
+    --border: 165 21% 19%; /* #263A35 */
+    --input: 165 21% 21%;
+    --ring: 173 56% 32%; /* #247F75 */
+
+    /* Pastel Surfaces & Semantic Status (Dark) */
+    --pastel-mint: 164 25% 21%; /* #29443D */
+    --pastel-blue: 213 35% 22%; /* #25374D */
+    --pastel-lavender: 254 25% 24%; /* #342D4B */
+    --pastel-amber: 36 37% 19%; /* #44351F */
+    --pastel-coral: 0 26% 23%; /* #492B2B */
+    --success: 155 41% 51%; /* #4DB58A */
+    --warning: 39 72% 63%; /* #E5B45C */
+    --danger: 0 80% 70%; /* #F07878 */
+    --info: 216 69% 71%; /* #80A9E8 */
+
     /* Chart colors dark */
-    --chart-1: 199 89% 55%;
-    --chart-2: 160 60% 50%;
-    --chart-3: 262 52% 60%;
-    --chart-4: 35 92% 60%;
-    --chart-5: 346 77% 55%;
-    --chart-6: 210 60% 55%;
+    --chart-1: 173 56% 42%;
+    --chart-2: 155 41% 51%;
+    --chart-3: 39 72% 63%;
+    --chart-4: 216 69% 71%;
+    --chart-5: 254 55% 72%;
+    --chart-6: 0 80% 70%;
   }
 
   /* Scoped dark navy & cyan theme for authentication routes */
@@ -543,7 +582,7 @@
     @apply border-border;
   }
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-foreground antialiased transition-colors duration-200;
   }
 }
 

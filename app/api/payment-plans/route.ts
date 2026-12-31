@@ -3,14 +3,20 @@ import { requireAuthAndRole } from '@/lib/api-helpers'
 import prisma from '@/lib/prisma'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { protectRoute } from '@/lib/security/arcjet'
 
 // GET /api/payment-plans — List payment plans
 export async function GET(req: NextRequest) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, hospitalId, user } = await requireAuthAndRole()
   if (error || !hospitalId) {
     return (
       error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
     )
+  }
+
+  if (user?.id) {
+    const blocked = await protectRoute(req, 'billing', { userId: user.id })
+    if (blocked) return blocked
   }
 
   try {
@@ -101,6 +107,11 @@ export async function POST(req: NextRequest) {
     )
   }
 
+  if (session?.user?.id) {
+    const blocked = await protectRoute(req, 'billing', { userId: session.user.id })
+    if (blocked) return blocked
+  }
+
   try {
     if (!['ADMIN', 'ACCOUNTANT', 'RECEPTIONIST'].includes(session.user.role)) {
       return NextResponse.json(
@@ -115,6 +126,7 @@ export async function POST(req: NextRequest) {
       installments,
       frequency = 'MONTHLY',
       downPayment = 0,
+      downPaymentMethod = 'CASH',
       interestRate = 0,
       startDate,
       notes,
@@ -130,6 +142,23 @@ export async function POST(req: NextRequest) {
     if (installments < 2 || installments > 60) {
       return NextResponse.json(
         { error: await translateError('Installments must be between 2 and 60') },
+        { status: 400 }
+      )
+    }
+
+    const round2 = (n: number) => Math.round(n * 100) / 100
+    const dpRaw = Number(downPayment ?? 0)
+    const rateRaw = Number(interestRate ?? 0)
+
+    if (!Number.isFinite(dpRaw) || dpRaw < 0) {
+      return NextResponse.json(
+        { error: await translateError('Down payment must be zero or positive') },
+        { status: 400 }
+      )
+    }
+    if (!Number.isFinite(rateRaw) || rateRaw < 0 || rateRaw > 100) {
+      return NextResponse.json(
+        { error: await translateError('Interest rate must be between 0 and 100') },
         { status: 400 }
       )
     }
@@ -166,12 +195,23 @@ export async function POST(req: NextRequest) {
     }
 
     const balanceAmount = Number(invoice.balanceAmount)
-    const dpAmount = Math.min(Number(downPayment), balanceAmount)
+    const dpAmount = Math.min(round2(dpRaw), balanceAmount)
 
     // Calculate total with interest
-    const principal = balanceAmount - dpAmount
-    const rate = Number(interestRate) / 100
-    const totalWithInterest = principal * (1 + rate)
+    const principal = round2(balanceAmount - dpAmount)
+    if (principal <= 0) {
+      return NextResponse.json(
+        {
+          error: await translateError(
+            'Down payment covers full invoice balance; record a direct payment instead'
+          ),
+        },
+        { status: 400 }
+      )
+    }
+
+    const rate = rateRaw / 100
+    const totalWithInterest = round2(principal * (1 + rate))
     const installmentAmount = Math.ceil((totalWithInterest / installments) * 100) / 100
 
     // Generate schedule
@@ -211,18 +251,58 @@ export async function POST(req: NextRequest) {
       })
     }
 
-    // Create the plan with schedules in a transaction
+    // Create the plan with schedules (and record down payment on the invoice) atomically
     const plan = await prisma.$transaction(async (tx) => {
+      if (dpAmount > 0) {
+        const lastPayment = await tx.payment.findFirst({
+          where: { hospitalId },
+          orderBy: { createdAt: 'desc' },
+          select: { paymentNo: true },
+        })
+        let nextNum = 1
+        if (lastPayment?.paymentNo) {
+          const match = lastPayment.paymentNo.match(/(\d+)$/)
+          if (match) nextNum = parseInt(match[1], 10) + 1
+        }
+        const paymentNo = `PAY${String(nextNum).padStart(5, '0')}`
+
+        await tx.payment.create({
+          data: {
+            hospitalId,
+            paymentNo,
+            invoiceId,
+            amount: dpAmount,
+            paymentMethod: downPaymentMethod as any,
+            notes: 'Payment plan down payment',
+            status: 'COMPLETED',
+          },
+        })
+
+        const currentPaid = Number(invoice.paidAmount ?? 0)
+        const invoiceTotal = Number(invoice.totalAmount ?? balanceAmount)
+        const newPaidAmount = Math.min(invoiceTotal, round2(currentPaid + dpAmount))
+        const newBalance = Math.max(0, round2(invoiceTotal - newPaidAmount))
+
+        await tx.invoice.update({
+          where: { id: invoiceId },
+          data: {
+            paidAmount: newPaidAmount,
+            balanceAmount: newBalance,
+            status: (newBalance <= 0 ? 'PAID' : 'PARTIALLY_PAID') as any,
+          },
+        })
+      }
+
       const newPlan = await tx.paymentPlan.create({
         data: {
           hospitalId,
           invoiceId,
           patientId: invoice.patientId,
-          totalAmount: totalWithInterest + dpAmount,
+          totalAmount: round2(totalWithInterest + dpAmount),
           downPayment: dpAmount,
           installments,
           frequency: frequency as any,
-          interestRate,
+          interestRate: rateRaw,
           startDate: planStartDate,
           nextDueDate: schedules[0]?.dueDate || planStartDate,
           notes,

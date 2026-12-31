@@ -54,7 +54,8 @@ interface MembershipPlan {
   name: string
   description: string | null
   price: number
-  durationMonths: number
+  duration?: number
+  durationMonths?: number
   benefits: Benefit[]
   maxMembers: number | null
   isActive: boolean
@@ -161,15 +162,17 @@ export default function MembershipPlansPage() {
   }
 
   const openEditPlan = (plan: MembershipPlan) => {
+    const planDuration = plan.duration ?? plan.durationMonths ?? 12
+    const planBenefits = Array.isArray(plan.benefits) ? plan.benefits : []
     setEditingPlanId(plan.id)
     setPlanForm({
       name: plan.name,
       description: plan.description || '',
       price: String(plan.price),
-      durationMonths: String(plan.durationMonths),
+      durationMonths: String(planDuration),
       benefits:
-        plan.benefits.length > 0
-          ? plan.benefits.map((b) => ({ ...b }))
+        planBenefits.length > 0
+          ? planBenefits.map((b) => ({ ...b }))
           : [{ description: '', discountPercent: undefined }],
       maxMembers: plan.maxMembers ? String(plan.maxMembers) : '',
       isActive: plan.isActive,
@@ -178,15 +181,23 @@ export default function MembershipPlansPage() {
   }
 
   const handleSavePlan = async () => {
+    const parsedPrice = Number(planForm.price)
+    const parsedDuration = Number(planForm.durationMonths)
+
     if (!planForm.name.trim()) {
       toast({ title: t('toast.nameRequired'), variant: 'destructive' })
       return
     }
-    if (!planForm.price || Number(planForm.price) <= 0) {
+    if (!planForm.price || !Number.isFinite(parsedPrice) || parsedPrice <= 0) {
       toast({ title: t('toast.priceInvalid'), variant: 'destructive' })
       return
     }
-    if (!planForm.durationMonths || Number(planForm.durationMonths) <= 0) {
+    if (
+      !planForm.durationMonths ||
+      !Number.isFinite(parsedDuration) ||
+      !Number.isInteger(parsedDuration) ||
+      parsedDuration <= 0
+    ) {
       toast({ title: t('toast.durationInvalid'), variant: 'destructive' })
       return
     }
@@ -197,8 +208,8 @@ export default function MembershipPlansPage() {
       const payload = {
         name: planForm.name.trim(),
         description: planForm.description.trim() || null,
-        price: Number(planForm.price),
-        durationMonths: Number(planForm.durationMonths),
+        price: parsedPrice,
+        duration: parsedDuration,
         benefits: filteredBenefits,
         maxMembers: planForm.maxMembers ? Number(planForm.maxMembers) : null,
         isActive: planForm.isActive,
@@ -441,7 +452,8 @@ export default function MembershipPlansPage() {
               {detailPlan.name}
             </h1>
             <p className="text-muted-foreground">
-              {formatCurrency(detailPlan.price)} / {formatDuration(detailPlan.durationMonths)}
+              {formatCurrency(detailPlan.price)} /{' '}
+              {formatDuration(detailPlan.duration ?? detailPlan.durationMonths ?? 0)}
               {' \u2022 '}
               {detailPlan._count.memberships}{' '}
               {detailPlan._count.memberships === 1 ? t('member') : t('members')}
@@ -454,7 +466,7 @@ export default function MembershipPlansPage() {
         </div>
 
         {/* Benefits */}
-        {detailPlan.benefits.length > 0 && (
+        {Array.isArray(detailPlan.benefits) && detailPlan.benefits.length > 0 && (
           <Card>
             <CardHeader>
               <CardTitle className="text-sm font-medium">{t('detail.planBenefits')}</CardTitle>
@@ -632,7 +644,7 @@ export default function MembershipPlansPage() {
                 <div className="flex items-center justify-between">
                   <span className="text-2xl font-bold">{formatCurrency(plan.price)}</span>
                   <span className="text-sm text-muted-foreground">
-                    / {formatDuration(plan.durationMonths)}
+                    / {formatDuration(plan.duration ?? plan.durationMonths ?? 0)}
                   </span>
                 </div>
 
@@ -647,7 +659,7 @@ export default function MembershipPlansPage() {
                 </div>
 
                 {/* Benefits Preview */}
-                {plan.benefits.length > 0 && (
+                {Array.isArray(plan.benefits) && plan.benefits.length > 0 && (
                   <div className="border-t pt-3 space-y-1.5">
                     {plan.benefits.slice(0, 3).map((b, i) => (
                       <div key={i} className="flex items-start gap-2 text-sm">

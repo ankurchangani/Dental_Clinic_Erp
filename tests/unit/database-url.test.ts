@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { mariadbPoolConfig } from '@/lib/database-url'
+import { mariadbPoolConfig, pgPoolConfig } from '@/lib/database-url'
 
 describe('mariadbPoolConfig', () => {
   it('maps a plain URL with the driver defaults Prisma used', () => {
@@ -83,5 +83,35 @@ describe('mariadbPoolConfig', () => {
     ['mysql://u:p@h/db?sslaccept=yes', /sslaccept/],
   ])('rejects %s', (url, message) => {
     expect(() => mariadbPoolConfig(url)).toThrow(message)
+  })
+})
+
+describe('pgPoolConfig', () => {
+  it('parses a Supabase pooler URL and enables TLS without strict CA failure', () => {
+    const { poolConfig, schema } = pgPoolConfig(
+      'postgresql://postgres.ref:secret@aws-0-ap-south-1.pooler.supabase.com:6543/postgres?pgbouncer=true'
+    )
+    expect(poolConfig).toMatchObject({
+      user: 'postgres.ref',
+      password: 'secret',
+      database: 'postgres',
+      host: 'aws-0-ap-south-1.pooler.supabase.com',
+      port: 6543,
+      ssl: { rejectUnauthorized: false },
+    })
+    expect(schema).toBeUndefined()
+  })
+
+  it('parses schema, connection_limit, and sslmode=disable', () => {
+    const { poolConfig, schema } = pgPoolConfig(
+      'postgres://u:p@localhost:5432/dental?schema=clinic&connection_limit=5&sslmode=disable'
+    )
+    expect(poolConfig.max).toBe(5)
+    expect(poolConfig.ssl).toBe(false)
+    expect(schema).toBe('clinic')
+  })
+
+  it('rejects non-postgresql URLs', () => {
+    expect(() => pgPoolConfig('mysql://u:p@h/db')).toThrow(/must be a postgresql:\/\/ URL/)
   })
 })

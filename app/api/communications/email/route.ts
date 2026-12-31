@@ -4,6 +4,7 @@ import { emailService } from '@/lib/services/email.service'
 import { z } from 'zod'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { protectRoute } from '@/lib/security/arcjet'
 
 // Query-string filters for GET. Dates may be plain dates or full timestamps.
 const historySchema = z.object({
@@ -15,22 +16,21 @@ const historySchema = z.object({
   limit: z.coerce.number().int().min(1).max(1000).default(100),
 })
 
+const emailAttachmentSchema = z
+  .object({
+    filename: z.string().min(1),
+    content: z.string().min(1),
+    contentType: z.string().optional(),
+  })
+  .strict()
+
 const sendEmailSchema = z.object({
   to: z.string().email(),
   subject: z.string().min(1),
   body: z.string().min(1),
   patientId: z.string().optional(),
   templateId: z.string().optional(),
-  attachments: z
-    .array(
-      z.object({
-        filename: z.string(),
-        path: z.string().optional(),
-        content: z.string().optional(),
-        contentType: z.string().optional(),
-      })
-    )
-    .optional(),
+  attachments: z.array(emailAttachmentSchema).optional(),
   scheduledFor: z.string().datetime().optional(),
 })
 
@@ -38,26 +38,22 @@ const sendWithTemplateSchema = z.object({
   to: z.string().email(),
   templateId: z.string(),
   variables: z.record(z.string(), z.any()),
-  attachments: z
-    .array(
-      z.object({
-        filename: z.string(),
-        path: z.string().optional(),
-        content: z.string().optional(),
-        contentType: z.string().optional(),
-      })
-    )
-    .optional(),
+  attachments: z.array(emailAttachmentSchema).optional(),
   patientId: z.string().optional(),
 })
 
 // POST /api/communications/email - Send email
 export async function POST(req: NextRequest) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, user, hospitalId } = await requireAuthAndRole()
   if (error || !hospitalId) {
     return (
       error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
     )
+  }
+
+  if (user?.id) {
+    const blocked = await protectRoute(req, 'admin', { userId: user.id })
+    if (blocked) return blocked
   }
 
   try {
@@ -102,6 +98,12 @@ export async function POST(req: NextRequest) {
       })
     }
   } catch (error: any) {
+    if (error instanceof z.ZodError) {
+      return NextResponse.json(
+        { error: await translateError('Invalid request payload'), details: error.flatten() },
+        { status: 400 }
+      )
+    }
     logger.error({ err: error }, 'Email send error:')
     return NextResponse.json(
       { error: await translateError(error.message || 'Failed to send email') },
@@ -112,11 +114,16 @@ export async function POST(req: NextRequest) {
 
 // GET /api/communications/email - Get email history
 export async function GET(req: NextRequest) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, user, hospitalId } = await requireAuthAndRole()
   if (error || !hospitalId) {
     return (
       error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
     )
+  }
+
+  if (user?.id) {
+    const blocked = await protectRoute(req, 'admin', { userId: user.id })
+    if (blocked) return blocked
   }
 
   try {

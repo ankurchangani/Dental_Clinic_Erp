@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma'
 import { z } from 'zod'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { protectRoute } from '@/lib/security/arcjet'
 
 const registerSchema = z.object({
   token: z.string().min(1, 'Push token is required'),
@@ -33,6 +34,11 @@ export async function POST(req: NextRequest) {
     // hospitalId is a Better Auth additionalField not reflected in the inferred
     // session type, so narrow through unknown.
     const su = session.user as unknown as { id: string; hospitalId: string }
+
+    if (su?.id) {
+      const blocked = await protectRoute(req, 'admin', { userId: su.id })
+      if (blocked) return blocked
+    }
 
     // Upsert device token - update if same token exists, create if new
     await prisma.pushDevice.upsert({

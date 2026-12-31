@@ -15,21 +15,27 @@ function VerifyEmailContent() {
   const { toast } = useToast()
   const [status, setStatus] = useState<'loading' | 'success' | 'error' | 'pending'>('loading')
   const [message, setMessage] = useState('')
+  const [isResending, setIsResending] = useState(false)
 
   const token = searchParams.get('token')
   const email = searchParams.get('email')
+  const emailSentParam = searchParams.get('emailSent')
 
   useEffect(() => {
     if (token) {
       verifyEmail(token)
     } else if (email) {
       setStatus('pending')
-      setMessage(t('pendingMsg', { email }))
+      setMessage(
+        emailSentParam === '0'
+          ? `Account created for ${email}. SMTP is not configured on the server yet, so no verification email was sent — you can sign in directly below.`
+          : t('pendingMsg', { email })
+      )
     } else {
       setStatus('error')
       setMessage(t('noToken'))
     }
-  }, [token, email, t])
+  }, [token, email, emailSentParam, t])
 
   const verifyEmail = async (verificationToken: string) => {
     try {
@@ -59,12 +65,46 @@ function VerifyEmailContent() {
   }
 
   const resendVerification = async () => {
-    if (!email) return
+    if (!email || isResending) return
+    setIsResending(true)
 
-    toast({
-      title: t('resendToastTitle'),
-      description: t('resendToastDesc'),
-    })
+    try {
+      const response = await fetch('/api/public/verify-email/resend', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email }),
+      })
+      const result = await response.json()
+
+      if (!response.ok) {
+        toast({
+          variant: 'destructive',
+          title: t('titleError'),
+          description: result.error || t('errorMsg'),
+        })
+        return
+      }
+
+      if (result.emailSent) {
+        toast({
+          title: t('resendToastTitle'),
+          description: t('resendToastDesc'),
+        })
+      } else {
+        toast({
+          title: result.alreadyVerified ? t('titleSuccess') : 'Email delivery pending',
+          description: result.message,
+        })
+      }
+    } catch {
+      toast({
+        variant: 'destructive',
+        title: t('titleError'),
+        description: t('errorMsg'),
+      })
+    } finally {
+      setIsResending(false)
+    }
   }
 
   return (
@@ -89,7 +129,6 @@ function VerifyEmailContent() {
           {status === 'pending' && (
             <div className="flex h-12 w-12 items-center justify-center rounded-full bg-blue-100">
               <Mail className="h-6 w-6 text-blue-600" />
-              <select name="" id=""></select>
             </div>
           )}
         </div>
@@ -125,7 +164,13 @@ function VerifyEmailContent() {
               <p>{t('noEmailQ')}</p>
               <p>{t('checkSpam')}</p>
             </div>
-            <Button variant="outline" className="w-full" onClick={resendVerification}>
+            <Button
+              variant="outline"
+              className="w-full"
+              onClick={resendVerification}
+              disabled={isResending}
+            >
+              {isResending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               {t('resendButton')}
             </Button>
             <Button asChild variant="ghost" className="w-full">
@@ -148,7 +193,7 @@ function VerifyEmailFallback() {
             <Loader2 className="h-6 w-6 animate-spin text-primary" />
           </div>
         </div>
-        <CardTitle className="`text-2xl font-bold">{t('loading')}</CardTitle>
+        <CardTitle className="text-2xl font-bold">{t('loading')}</CardTitle>
       </CardHeader>
     </Card>
   )

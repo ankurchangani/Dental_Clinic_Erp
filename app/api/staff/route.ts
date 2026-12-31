@@ -7,6 +7,7 @@ import { syncCredentialAccount } from '@/lib/auth-credentials'
 import { PasswordPolicyError, assertPasswordAllowed } from '@/lib/password-policy.server'
 import { redactStaff } from '@/lib/staff-privacy'
 import { translateError } from '@/lib/i18n/api-messages'
+import { protectRoute } from '@/lib/security/arcjet'
 
 // GET - List staff members
 export async function GET(request: NextRequest) {
@@ -15,6 +16,11 @@ export async function GET(request: NextRequest) {
     return (
       error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
     )
+  }
+
+  if (session?.user?.id) {
+    const blocked = await protectRoute(request, 'admin', { userId: session.user.id })
+    if (blocked) return blocked
   }
 
   try {
@@ -126,6 +132,11 @@ export async function POST(request: NextRequest) {
     )
   }
 
+  if (session?.user?.id) {
+    const blocked = await protectRoute(request, 'admin', { userId: session.user.id })
+    if (blocked) return blocked
+  }
+
   try {
     // Only admin can create staff
     if (session.user.role !== 'ADMIN') {
@@ -150,7 +161,7 @@ export async function POST(request: NextRequest) {
     const {
       firstName,
       lastName,
-      email,
+      email: rawEmail,
       phone,
       role,
       password,
@@ -175,7 +186,7 @@ export async function POST(request: NextRequest) {
     } = body
 
     // Validate required fields
-    if (!firstName || !lastName || !email || !phone || !role || !password) {
+    if (!firstName || !lastName || !rawEmail || !phone || !role || !password) {
       return NextResponse.json(
         {
           error: await translateError(
@@ -185,6 +196,8 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       )
     }
+
+    const email = String(rawEmail).trim().toLowerCase()
 
     // Check if email already exists
     const existingUser = await prisma.user.findUnique({

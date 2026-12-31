@@ -296,6 +296,14 @@ const mockPrismaClient = {
     count: vi.fn(),
   },
 
+  // AIMessage
+  aIMessage: {
+    findMany: vi.fn(),
+    create: vi.fn(),
+    createMany: vi.fn(),
+    deleteMany: vi.fn(),
+  },
+
   // AISkillExecution
   aISkillExecution: {
     findUnique: vi.fn(),
@@ -884,6 +892,7 @@ const mockPrismaClient = {
 // Add lowercase aliases for AI models (cron routes use aiInsight, API routes use aIInsight)
 mockPrismaClient.sMSLog = mockPrismaClient.smsLog
 mockPrismaClient.aiConversation = mockPrismaClient.aIConversation
+mockPrismaClient.aiMessage = mockPrismaClient.aIMessage
 mockPrismaClient.aiSkillExecution = mockPrismaClient.aISkillExecution
 mockPrismaClient.aiInsight = mockPrismaClient.aIInsight
 

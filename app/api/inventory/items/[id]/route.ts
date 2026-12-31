@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma'
 import { Prisma, StockAlertType, StockTransactionType } from '@/lib/generated/prisma/client'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { protectRoute } from '@/lib/security/arcjet'
 
 function stockStatus(currentStock: number, minimumStock: number, reorderLevel: number) {
   if (currentStock <= 0) return 'out_of_stock'
@@ -14,11 +15,16 @@ function stockStatus(currentStock: number, minimumStock: number, reorderLevel: n
 
 // GET - Fetch single inventory item
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, user, hospitalId } = await requireAuthAndRole()
   if (error || !hospitalId) {
     return (
       error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
     )
+  }
+
+  if (user?.id) {
+    const blocked = await protectRoute(request, 'admin', { userId: user.id })
+    if (blocked) return blocked
   }
 
   try {
@@ -123,11 +129,16 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 
 // PUT - Update inventory item
 export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, user, hospitalId } = await requireAuthAndRole()
   if (error || !hospitalId) {
     return (
       error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
     )
+  }
+
+  if (user?.id) {
+    const blocked = await protectRoute(request, 'admin', { userId: user.id })
+    if (blocked) return blocked
   }
 
   try {
@@ -225,11 +236,16 @@ export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, user, hospitalId } = await requireAuthAndRole()
   if (error || !hospitalId) {
     return (
       error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
     )
+  }
+
+  if (user?.id) {
+    const blocked = await protectRoute(request, 'admin', { userId: user.id })
+    if (blocked) return blocked
   }
 
   try {

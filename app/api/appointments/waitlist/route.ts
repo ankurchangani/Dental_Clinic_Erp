@@ -3,14 +3,20 @@ import { requireAuthAndRole } from '@/lib/api-helpers'
 import prisma from '@/lib/prisma'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { protectRoute } from '@/lib/security/arcjet'
 
 // GET /api/appointments/waitlist — List waitlist entries
 export async function GET(req: NextRequest) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, hospitalId, user } = await requireAuthAndRole()
   if (error || !hospitalId) {
     return (
       error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
     )
+  }
+
+  if (user?.id) {
+    const blocked = await protectRoute(req, 'appointments', { userId: user.id })
+    if (blocked) return blocked
   }
 
   try {
@@ -105,6 +111,11 @@ export async function POST(req: NextRequest) {
     )
   }
 
+  if (session?.user?.id) {
+    const blocked = await protectRoute(req, 'appointments', { userId: session.user.id })
+    if (blocked) return blocked
+  }
+
   try {
     if (!['ADMIN', 'RECEPTIONIST', 'DOCTOR'].includes(session.user.role)) {
       return NextResponse.json(
@@ -173,11 +184,16 @@ export async function POST(req: NextRequest) {
 
 // DELETE /api/appointments/waitlist — Remove from waitlist
 export async function DELETE(req: NextRequest) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, hospitalId, user } = await requireAuthAndRole()
   if (error || !hospitalId) {
     return (
       error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
     )
+  }
+
+  if (user?.id) {
+    const blocked = await protectRoute(req, 'appointments', { userId: user.id })
+    if (blocked) return blocked
   }
 
   try {

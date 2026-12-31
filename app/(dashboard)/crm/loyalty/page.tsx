@@ -74,12 +74,12 @@ const FILTER_TYPE_VALUES: (PointType | 'ALL')[] = [
 ]
 
 const TYPE_BADGE_COLORS: Record<string, string> = {
-  VISIT: 'bg-blue-100 text-blue-800 hover:bg-blue-100',
-  REFERRAL: 'bg-green-100 text-green-800 hover:bg-green-100',
-  TREATMENT: 'bg-purple-100 text-purple-800 hover:bg-purple-100',
-  REDEMPTION: 'bg-red-100 text-red-800 hover:bg-red-100',
-  BIRTHDAY: 'bg-amber-100 text-amber-800 hover:bg-amber-100',
-  SIGNUP: 'bg-cyan-100 text-cyan-800 hover:bg-cyan-100',
+  VISIT: 'bg-pastel-blue text-info hover:bg-pastel-blue/85',
+  REFERRAL: 'bg-pastel-mint text-success hover:bg-pastel-mint/85',
+  TREATMENT: 'bg-pastel-lavender text-foreground hover:bg-pastel-lavender/85',
+  REDEMPTION: 'bg-pastel-coral text-danger hover:bg-pastel-coral/85',
+  BIRTHDAY: 'bg-pastel-amber text-warning hover:bg-pastel-amber/85',
+  SIGNUP: 'bg-pastel-mint text-primary hover:bg-pastel-mint/85',
 }
 
 // ---------------------------------------------------------------------------

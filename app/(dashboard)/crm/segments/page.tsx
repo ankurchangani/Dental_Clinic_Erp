@@ -59,19 +59,19 @@ interface SegmentData {
 // Display labels and descriptions live in the `crm.segments.map` catalogue,
 // resolved by key at render; only the icon and colours stay in code.
 const SEGMENT_CONFIG: Record<string, { icon: any; color: string; bgColor: string }> = {
-  new: { icon: UserPlus, color: 'text-cyan-700', bgColor: 'bg-cyan-50 border-cyan-200' },
-  active: { icon: Users, color: 'text-green-700', bgColor: 'bg-green-50 border-green-200' },
-  loyal: { icon: Crown, color: 'text-amber-700', bgColor: 'bg-amber-50 border-amber-200' },
+  new: { icon: UserPlus, color: 'text-primary', bgColor: 'bg-pastel-mint border-primary/20' },
+  active: { icon: Users, color: 'text-success', bgColor: 'bg-pastel-mint border-success/20' },
+  loyal: { icon: Crown, color: 'text-warning', bgColor: 'bg-pastel-amber border-warning/20' },
   atRisk: {
     icon: AlertTriangle,
-    color: 'text-orange-700',
-    bgColor: 'bg-orange-50 border-orange-200',
+    color: 'text-warning',
+    bgColor: 'bg-pastel-amber border-warning/25',
   },
-  lost: { icon: UserX, color: 'text-red-700', bgColor: 'bg-red-50 border-red-200' },
+  lost: { icon: UserX, color: 'text-danger', bgColor: 'bg-pastel-coral border-danger/20' },
   highValue: {
     icon: TrendingUp,
-    color: 'text-purple-700',
-    bgColor: 'bg-purple-50 border-purple-200',
+    color: 'text-info',
+    bgColor: 'bg-pastel-lavender border-info/20',
   },
 }
 
@@ -256,28 +256,32 @@ export default function SegmentsPage() {
               {/* AI Segment Summary */}
               <div className="grid grid-cols-3 md:grid-cols-6 gap-2">
                 {[
-                  { key: 'vip', count: aiData.summary?.vip, color: 'text-purple-700 bg-purple-50' },
+                  {
+                    key: 'vip',
+                    count: aiData.summary?.vip,
+                    color: 'text-info bg-pastel-lavender',
+                  },
                   {
                     key: 'loyal',
                     count: aiData.summary?.loyal,
-                    color: 'text-amber-700 bg-amber-50',
+                    color: 'text-warning bg-pastel-amber',
                   },
                   {
                     key: 'regular',
                     count: aiData.summary?.regular,
-                    color: 'text-green-700 bg-green-50',
+                    color: 'text-success bg-pastel-mint',
                   },
                   {
                     key: 'atRisk',
                     count: aiData.summary?.atRisk,
-                    color: 'text-orange-700 bg-orange-50',
+                    color: 'text-warning bg-pastel-amber',
                   },
                   {
                     key: 'churning',
                     count: aiData.summary?.churning,
-                    color: 'text-red-700 bg-red-50',
+                    color: 'text-danger bg-pastel-coral',
                   },
-                  { key: 'new', count: aiData.summary?.new, color: 'text-cyan-700 bg-cyan-50' },
+                  { key: 'new', count: aiData.summary?.new, color: 'text-primary bg-pastel-mint' },
                 ].map((s) => (
                   <div key={s.key} className={`text-center p-2 rounded-lg ${s.color}`}>
                     <div className="text-xl font-bold">{s.count || 0}</div>
@@ -288,8 +292,8 @@ export default function SegmentsPage() {
 
               {/* Retention actions */}
               {aiData.summary?.topRetentionActions?.length > 0 && (
-                <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
-                  <p className="text-sm font-medium text-blue-700 mb-1">
+                <div className="bg-pastel-blue border border-info/25 rounded-lg p-3">
+                  <p className="text-sm font-medium text-info mb-1">
                     {t('ai.topRetentionActions')}
                   </p>
                   {aiData.summary.topRetentionActions.map((a: string, i: number) => (

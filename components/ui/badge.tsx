@@ -7,15 +7,18 @@ const badgeVariants = cva(
   {
     variants: {
       variant: {
-        default: 'border-transparent bg-primary text-primary-foreground hover:bg-primary/80',
+        default: 'border-transparent bg-primary text-primary-foreground hover:bg-primary/90',
         secondary:
-          'border-transparent bg-secondary text-secondary-foreground hover:bg-secondary/80',
+          'border-transparent bg-secondary text-secondary-foreground hover:bg-secondary/85',
         destructive:
-          'border-transparent bg-destructive text-destructive-foreground hover:bg-destructive/80',
-        outline: 'text-foreground',
-        success: 'border-transparent bg-green-100 text-green-800 hover:bg-green-100/80',
-        warning: 'border-transparent bg-yellow-100 text-yellow-800 hover:bg-yellow-100/80',
-        info: 'border-transparent bg-blue-100 text-blue-800 hover:bg-blue-100/80',
+          'border-transparent bg-destructive text-destructive-foreground hover:bg-destructive/90',
+        outline: 'border-border text-foreground bg-card',
+        success: 'border-transparent bg-pastel-mint text-success hover:bg-pastel-mint/85',
+        warning: 'border-transparent bg-pastel-amber text-warning hover:bg-pastel-amber/85',
+        info: 'border-transparent bg-pastel-blue text-info hover:bg-pastel-blue/85',
+        lavender:
+          'border-transparent bg-pastel-lavender text-foreground hover:bg-pastel-lavender/85',
+        danger: 'border-transparent bg-pastel-coral text-danger hover:bg-pastel-coral/85',
       },
     },
     defaultVariants: {

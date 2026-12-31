@@ -5,6 +5,7 @@ import { startOfDay, endOfDay, startOfMonth, endOfMonth, subDays, subMonths } fr
 import { logger } from '@/lib/logger'
 import { ceilToUTCDay } from '@/lib/date-column'
 import { translateError } from '@/lib/i18n/api-messages'
+import { protectRoute } from '@/lib/security/arcjet'
 
 // Helper function to convert BigInt to Number in query results
 function convertBigIntToNumber(obj: any): any {
@@ -24,12 +25,17 @@ function convertBigIntToNumber(obj: any): any {
 
 // GET /api/dashboard/stats - Get dashboard statistics
 export async function GET(req: NextRequest) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, user, hospitalId } = await requireAuthAndRole()
 
   if (error || !hospitalId) {
     return (
       error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
     )
+  }
+
+  if (user?.id) {
+    const blocked = await protectRoute(req, 'admin', { userId: user.id })
+    if (blocked) return blocked
   }
 
   try {
@@ -176,27 +182,27 @@ export async function GET(req: NextRequest) {
         // Last 7 days revenue (daily breakdown)
         prisma.$queryRaw`
         SELECT
-          DATE(createdAt) as date,
-          CAST(COALESCE(SUM(amount), 0) AS DECIMAL(10,2)) as revenue
-        FROM \`Payment\`
-        WHERE createdAt >= ${last7DaysStart}
-        AND status = 'COMPLETED'
-        AND hospitalId = ${hospitalId}
-        GROUP BY DATE(createdAt)
-        ORDER BY date ASC
+          TO_CHAR(DATE("createdAt"), 'YYYY-MM-DD') as "date",
+          CAST(COALESCE(SUM("amount"), 0) AS DECIMAL(10,2)) as "revenue"
+        FROM "Payment"
+        WHERE "createdAt" >= ${last7DaysStart}
+        AND "status" = 'COMPLETED'
+        AND "hospitalId" = ${hospitalId}
+        GROUP BY DATE("createdAt")
+        ORDER BY DATE("createdAt") ASC
       `,
 
         // Last 6 months revenue (monthly breakdown)
         prisma.$queryRaw`
         SELECT
-          DATE_FORMAT(createdAt, '%Y-%m') as month,
-          CAST(COALESCE(SUM(amount), 0) AS DECIMAL(10,2)) as revenue
-        FROM \`Payment\`
-        WHERE createdAt >= ${last6MonthsStart}
-        AND status = 'COMPLETED'
-        AND hospitalId = ${hospitalId}
-        GROUP BY DATE_FORMAT(createdAt, '%Y-%m')
-        ORDER BY month ASC
+          TO_CHAR("createdAt", 'YYYY-MM') as "month",
+          CAST(COALESCE(SUM("amount"), 0) AS DECIMAL(10,2)) as "revenue"
+        FROM "Payment"
+        WHERE "createdAt" >= ${last6MonthsStart}
+        AND "status" = 'COMPLETED'
+        AND "hospitalId" = ${hospitalId}
+        GROUP BY TO_CHAR("createdAt", 'YYYY-MM')
+        ORDER BY "month" ASC
       `,
 
         // Appointments by status
@@ -217,16 +223,16 @@ export async function GET(req: NextRequest) {
         // Top 5 procedures this month
         prisma.$queryRaw`
         SELECT
-          p.name,
-          CAST(COUNT(*) AS UNSIGNED) as count,
-          CAST(COALESCE(SUM(t.cost), 0) AS DECIMAL(10,2)) as revenue
-        FROM \`Treatment\` t
-        JOIN \`Procedure\` p ON t.procedureId = p.id
-        WHERE t.createdAt >= ${monthStart}
-        AND t.createdAt <= ${monthEnd}
-        AND t.hospitalId = ${hospitalId}
-        GROUP BY p.id, p.name
-        ORDER BY count DESC
+          p."name" as "name",
+          CAST(COUNT(*) AS INTEGER) as "count",
+          CAST(COALESCE(SUM(t."cost"), 0) AS DECIMAL(10,2)) as "revenue"
+        FROM "Treatment" t
+        JOIN "Procedure" p ON t."procedureId" = p."id"
+        WHERE t."createdAt" >= ${monthStart}
+        AND t."createdAt" <= ${monthEnd}
+        AND t."hospitalId" = ${hospitalId}
+        GROUP BY p."id", p."name"
+        ORDER BY "count" DESC
         LIMIT 5
       `,
 
@@ -260,17 +266,17 @@ export async function GET(req: NextRequest) {
         // Low stock items (using raw query to compare fields)
         prisma.$queryRaw`
         SELECT
-          id,
-          name,
-          CAST(currentStock AS SIGNED) as currentStock,
-          CAST(minimumStock AS SIGNED) as minimumStock,
-          unit
-        FROM \`InventoryItem\`
-        WHERE currentStock <= minimumStock
-        AND minimumStock > 0
-        AND isActive = true
-        AND hospitalId = ${hospitalId}
-        ORDER BY (minimumStock - currentStock) DESC
+          "id",
+          "name",
+          CAST("currentStock" AS INTEGER) as "currentStock",
+          CAST("minimumStock" AS INTEGER) as "minimumStock",
+          "unit"
+        FROM "InventoryItem"
+        WHERE "currentStock" <= "minimumStock"
+        AND "minimumStock" > 0
+        AND "isActive" = true
+        AND "hospitalId" = ${hospitalId}
+        ORDER BY ("minimumStock" - "currentStock") DESC
         LIMIT 10
       `,
       ])

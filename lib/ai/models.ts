@@ -102,3 +102,21 @@ export function resolveClaudeModel(model?: string): string {
   if (m.includes('haiku') || m.includes('flash') || m.includes('lite')) return 'claude-haiku-5-5' // lightweight tier
   return 'claude-sonnet-5-5' // standard tier (default, incl. the Pro tier)
 }
+
+/**
+ * Map a logical (OpenRouter) tier model string to a current direct Google
+ * Gemini model id for `@google/genai`, honouring `GEMINI_MODEL` when set.
+ * Avoids deprecated `gemini-2.5-*` / `gemini-2.0-*` / `gemini-1.5-*` models.
+ */
+export function resolveGeminiModel(model?: string): string {
+  const configured = process.env.GEMINI_MODEL?.trim()
+  if (configured) {
+    const deprecated = /^gemini-(2\.5|2\.0|1\.5)-/i.test(configured)
+    return deprecated ? 'gemini-3.5-flash-lite' : configured
+  }
+  const m = (model || '').toLowerCase()
+  if (m.includes('flash') || m.includes('lite') || m.includes('fast')) {
+    return 'gemini-3.5-flash-lite'
+  }
+  return 'gemini-3.5-flash'
+}

@@ -3,26 +3,24 @@ import bcrypt from 'bcryptjs'
 import { prisma } from '@/lib/prisma'
 import { z } from 'zod'
 import { SignJWT } from 'jose'
-import { checkRateLimit, getClientIp } from '@/lib/rate-limit'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
 import { recordSignIn } from '@/lib/audit-log'
 import { clientAddress } from '@/lib/trusted-proxies'
+import { protectRoute } from '@/lib/security/arcjet'
 
 const loginSchema = z.object({
   email: z.string().email(),
   password: z.string().min(6),
 })
 
-// Brute-force throttle: this custom route is outside Better Auth's built-in
-// rate limiter, so cap attempts per client IP + email.
-const MAX_ATTEMPTS = 5
-const WINDOW_MS = 5 * 60 * 1000
-
 // Mobile-specific login endpoint that returns a JWT token directly
 // instead of setting cookies (which don't work well in native apps)
 export async function POST(req: NextRequest) {
   try {
+    const blocked = await protectRoute(req, 'authLogin')
+    if (blocked) return blocked
+
     const body = await req.json()
     const validated = loginSchema.safeParse(body)
 
@@ -33,19 +31,8 @@ export async function POST(req: NextRequest) {
       )
     }
 
-    const { email, password } = validated.data
-
-    const limit = await checkRateLimit(
-      `mobile-token:${getClientIp(req)}:${email}`,
-      MAX_ATTEMPTS,
-      WINDOW_MS
-    )
-    if (!limit.allowed) {
-      return NextResponse.json(
-        { error: await translateError('Too many attempts. Please try again later.') },
-        { status: 429, headers: { 'Retry-After': String(Math.ceil(limit.retryAfterMs / 1000)) } }
-      )
-    }
+    const { email: rawEmail, password } = validated.data
+    const email = rawEmail.trim().toLowerCase()
 
     const user = await prisma.user.findUnique({
       where: { email },

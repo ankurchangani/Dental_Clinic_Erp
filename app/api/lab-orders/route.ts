@@ -4,15 +4,21 @@ import { prisma } from '@/lib/prisma'
 import { logger } from '@/lib/logger'
 import { LabOrderPriority } from '@/lib/generated/prisma/enums'
 import { translateError } from '@/lib/i18n/api-messages'
+import { protectRoute } from '@/lib/security/arcjet'
 
 // GET - Fetch all lab orders with filters
 export async function GET(request: NextRequest) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, hospitalId, user } = await requireAuthAndRole()
 
   if (error || !hospitalId) {
     return (
       error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
     )
+  }
+
+  if (user?.id) {
+    const blocked = await protectRoute(request, 'clinical', { userId: user.id })
+    if (blocked) return blocked
   }
 
   try {
@@ -150,12 +156,17 @@ export async function GET(request: NextRequest) {
 
 // POST - Create new lab order
 export async function POST(request: NextRequest) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, hospitalId, user } = await requireAuthAndRole()
 
   if (error || !hospitalId) {
     return (
       error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
     )
+  }
+
+  if (user?.id) {
+    const blocked = await protectRoute(request, 'clinical', { userId: user.id })
+    if (blocked) return blocked
   }
 
   try {

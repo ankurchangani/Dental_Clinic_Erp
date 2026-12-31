@@ -260,18 +260,21 @@ class EmailService {
   // real Buffer either way.
   private normalizeAttachments(attachments?: EmailAttachment[]): EmailAttachment[] {
     if (!attachments) return []
-    return attachments.map((a) => {
-      const content = a.content as any
-      if (
-        content &&
-        typeof content === 'object' &&
-        content.type === 'Buffer' &&
-        Array.isArray(content.data)
-      ) {
-        return { ...a, content: Buffer.from(content.data) }
-      }
-      return a
-    })
+    return attachments
+      .filter((a) => a.content !== undefined && a.content !== null)
+      .map((a) => {
+        const { path: _unsafePath, ...safeAttachment } = a
+        const content = safeAttachment.content as any
+        if (
+          content &&
+          typeof content === 'object' &&
+          content.type === 'Buffer' &&
+          Array.isArray(content.data)
+        ) {
+          return { ...safeAttachment, content: Buffer.from(content.data) }
+        }
+        return safeAttachment
+      })
   }
 
   async sendBulkEmail(payloads: EmailPayload[]): Promise<string[]> {

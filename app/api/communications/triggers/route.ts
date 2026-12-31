@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { communicationTriggersService } from '@/lib/services/communication-triggers.service'
 import { enqueue } from '@/lib/queue'
+import { requireAuthAndRole } from '@/lib/api-helpers'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
 
@@ -41,15 +42,18 @@ export async function POST(req: NextRequest) {
 }
 
 // GET /api/communications/triggers - Manual trigger (for testing)
-export async function GET(req: NextRequest) {
+export async function GET(_req: NextRequest) {
   try {
-    // Only allow in development or with admin authentication
+    // Only allow in development and with admin authentication
     if (process.env.NODE_ENV === 'production') {
       return NextResponse.json(
         { error: await translateError('Manual triggers not allowed in production') },
         { status: 403 }
       )
     }
+
+    const { error } = await requireAuthAndRole(['ADMIN'])
+    if (error) return error
 
     await communicationTriggersService.runAllTriggers()
 

@@ -61,7 +61,7 @@ export function DashboardShell({ children, user, hospital }: DashboardShellProps
           {/* Main content */}
           <div data-dashboard-main className="flex flex-1 min-w-0 min-h-0 flex-col overflow-hidden">
             <Header user={user} />
-            <main className="flex-1 min-h-0 overflow-auto bg-muted/30 p-4 md:p-6">
+            <main className="flex-1 min-h-0 overflow-auto bg-background p-4 md:p-6 lg:p-7">
               <Breadcrumb className="mb-4" />
               <div key={pathname} className="animate-fade-in min-w-0">
                 {children}

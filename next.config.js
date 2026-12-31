@@ -32,14 +32,21 @@ const nextConfig = {
       fullUrl: false,
     },
   },
-  // CORS for mobile app
+  // CORS for mobile app & credentialed requests (never pair '*' with Allow-Credentials)
   async headers() {
+    const allowedOrigin =
+      process.env.CORS_ALLOWED_ORIGIN ||
+      process.env.NEXTAUTH_URL ||
+      process.env.NEXT_PUBLIC_APP_URL ||
+      'http://localhost:3000'
+
     return [
       {
-        // CORS headers for API routes (mobile app access)
+        // CORS headers for API routes
         source: '/api/:path*',
         headers: [
-          { key: 'Access-Control-Allow-Origin', value: '*' },
+          { key: 'Access-Control-Allow-Origin', value: allowedOrigin },
+          { key: 'Vary', value: 'Origin' },
           { key: 'Access-Control-Allow-Methods', value: 'GET, POST, PUT, PATCH, DELETE, OPTIONS' },
           {
             key: 'Access-Control-Allow-Headers',

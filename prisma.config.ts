@@ -12,6 +12,8 @@ try {
   // No .env file.
 }
 
+const cliDatabaseUrl = process.env.DIRECT_URL || process.env.DATABASE_URL
+
 export default defineConfig({
   schema: 'prisma/schema.prisma',
   migrations: {
@@ -19,6 +21,7 @@ export default defineConfig({
     seed: 'tsx prisma/seed.ts',
   },
   // `prisma generate` runs without a database (CI, the Docker build), so the
-  // URL is only required by the commands that connect.
-  ...(process.env.DATABASE_URL ? { datasource: { url: process.env.DATABASE_URL } } : {}),
+  // URL is only required by the commands that connect. Prefer DIRECT_URL for
+  // schema pushes/migrations against pooled PostgreSQL (e.g. Supabase).
+  ...(cliDatabaseUrl ? { datasource: { url: cliDatabaseUrl } } : {}),
 })

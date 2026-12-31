@@ -3,14 +3,20 @@ import { prisma } from '@/lib/prisma'
 import { requireAuthAndRole } from '@/lib/api-helpers'
 import { createRoom, deleteRoom } from '@/lib/services/video.service'
 import { translateError } from '@/lib/i18n/api-messages'
+import { protectRoute } from '@/lib/security/arcjet'
 
 /**
  * POST /api/video/room
  * Create a video room for a consultation.
  */
 export async function POST(req: Request) {
-  const { error, hospitalId } = await requireAuthAndRole(['ADMIN', 'DOCTOR', 'RECEPTIONIST'])
+  const { error, user, hospitalId } = await requireAuthAndRole(['ADMIN', 'DOCTOR', 'RECEPTIONIST'])
   if (error) return error
+
+  if (user?.id) {
+    const blocked = await protectRoute(req, 'clinical', { userId: user.id })
+    if (blocked) return blocked
+  }
 
   const body = await req.json()
   const { consultationId } = body
@@ -42,8 +48,13 @@ export async function POST(req: Request) {
  * Delete/cleanup a video room.
  */
 export async function DELETE(req: Request) {
-  const { error, hospitalId } = await requireAuthAndRole(['ADMIN', 'DOCTOR'])
+  const { error, user, hospitalId } = await requireAuthAndRole(['ADMIN', 'DOCTOR'])
   if (error) return error
+
+  if (user?.id) {
+    const blocked = await protectRoute(req, 'clinical', { userId: user.id })
+    if (blocked) return blocked
+  }
 
   const { searchParams } = new URL(req.url)
   const roomName = searchParams.get('roomName')

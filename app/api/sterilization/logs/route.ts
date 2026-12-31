@@ -2,14 +2,20 @@ import { NextResponse } from 'next/server'
 import { requireAuthAndRole } from '@/lib/api-helpers'
 import { prisma } from '@/lib/prisma'
 import { translateError } from '@/lib/i18n/api-messages'
+import { protectRoute } from '@/lib/security/arcjet'
 
 /**
  * GET /api/sterilization/logs
  * List sterilization logs with filters
  */
 export async function GET(req: Request) {
-  const { error, hospitalId } = await requireAuthAndRole(['ADMIN', 'DOCTOR'])
+  const { error, user, hospitalId } = await requireAuthAndRole(['ADMIN', 'DOCTOR'])
   if (error) return error
+
+  if (user?.id) {
+    const blocked = await protectRoute(req, 'admin', { userId: user.id })
+    if (blocked) return blocked
+  }
 
   const { searchParams } = new URL(req.url)
   const instrumentId = searchParams.get('instrumentId')
@@ -47,6 +53,11 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const { error, hospitalId, user } = await requireAuthAndRole(['ADMIN', 'DOCTOR'])
   if (error) return error
+
+  if (user?.id) {
+    const blocked = await protectRoute(req, 'admin', { userId: user.id })
+    if (blocked) return blocked
+  }
 
   const body = await req.json()
   const {

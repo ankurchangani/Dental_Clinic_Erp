@@ -313,6 +313,30 @@ describe('POST /api/memberships/plans', () => {
     )
     expect(res.status).toBe(201)
   })
+
+  it('creates membership plan when durationMonths alias is supplied', async () => {
+    mockAuth()
+    vi.mocked(prisma.membershipPlan.create).mockResolvedValue({
+      id: 'mp2',
+      name: 'Annual Care',
+      price: 5000,
+      duration: 12,
+    } as any)
+
+    const res = await plansPOST(
+      makeReq('/api/memberships/plans', 'POST', {
+        name: 'Annual Care',
+        price: 5000,
+        durationMonths: 12,
+      })
+    )
+    expect(res.status).toBe(201)
+    expect(prisma.membershipPlan.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ duration: 12, price: 5000 }),
+      })
+    )
+  })
 })
 
 // ═════════════════════════════════════════════════════════════════════════════

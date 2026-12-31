@@ -3,14 +3,20 @@ import { prisma } from '@/lib/prisma'
 import { requireAuthAndRole } from '@/lib/api-helpers'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { protectRoute } from '@/lib/security/arcjet'
 
 /**
  * POST /api/devices/register — Register a new IoT device
  */
 export async function POST(request: NextRequest) {
   try {
-    const { error, hospitalId } = await requireAuthAndRole(['ADMIN'])
+    const { error, user, hospitalId } = await requireAuthAndRole(['ADMIN'])
     if (error) return error
+
+    if (user?.id) {
+      const blocked = await protectRoute(request, 'admin', { userId: user.id })
+      if (blocked) return blocked
+    }
 
     const body = await request.json()
     const { name, type, serialNumber, location, ipAddress, firmwareVersion, metadata } = body

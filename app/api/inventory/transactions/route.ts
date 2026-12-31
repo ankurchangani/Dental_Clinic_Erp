@@ -178,6 +178,29 @@ export async function POST(request: NextRequest) {
         return { status: 404 as const, error: 'Inventory item not found' }
       }
 
+      if (supplierId) {
+        const supplier = await tx.supplier.findFirst({
+          where: { id: supplierId, hospitalId },
+          select: { id: true },
+        })
+        if (!supplier) {
+          return { status: 404 as const, error: 'Supplier not found' }
+        }
+      }
+
+      if (batchId) {
+        const batch = await tx.inventoryBatch.findFirst({
+          where: { id: batchId, hospitalId, itemId },
+          select: { id: true, remainingQty: true },
+        })
+        if (!batch) {
+          return { status: 404 as const, error: 'Inventory batch not found for this item' }
+        }
+        if (OUTBOUND.includes(type) && batch.remainingQty < quantity) {
+          return { status: 400 as const, error: 'Insufficient batch stock for this transaction' }
+        }
+      }
+
       const previousStock = item.currentStock
       let newStock = previousStock
 
@@ -220,8 +243,8 @@ export async function POST(request: NextRequest) {
       })
 
       if (batchId) {
-        await tx.inventoryBatch.update({
-          where: { id: batchId },
+        await tx.inventoryBatch.updateMany({
+          where: { id: batchId, hospitalId, itemId },
           data: {
             remainingQty: OUTBOUND.includes(type)
               ? { decrement: quantity }

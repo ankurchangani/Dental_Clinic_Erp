@@ -1336,14 +1336,76 @@ export async function execCheckPatient(params: Record<string, string>, hospitalI
   }
 }
 
+const INTENT_ALLOWED_ROLES: Record<string, string[]> = {
+  // Patient
+  create_patient: ['ADMIN', 'DOCTOR', 'RECEPTIONIST'],
+  update_patient: ['ADMIN', 'DOCTOR', 'RECEPTIONIST'],
+  search_patients: ['ADMIN', 'DOCTOR', 'RECEPTIONIST', 'ACCOUNTANT', 'LAB_TECH'],
+  check_patient: ['ADMIN', 'DOCTOR', 'RECEPTIONIST'],
+  // Appointments
+  book_appointment: ['ADMIN', 'DOCTOR', 'RECEPTIONIST'],
+  cancel_appointment: ['ADMIN', 'DOCTOR', 'RECEPTIONIST'],
+  reschedule_appointment: ['ADMIN', 'DOCTOR', 'RECEPTIONIST'],
+  complete_appointment: ['ADMIN', 'DOCTOR', 'RECEPTIONIST'],
+  show_appointments: ['ADMIN', 'DOCTOR', 'RECEPTIONIST'],
+  // Treatments
+  create_treatment: ['ADMIN', 'DOCTOR'],
+  complete_treatment: ['ADMIN', 'DOCTOR'],
+  show_treatments: ['ADMIN', 'DOCTOR'],
+  // Billing
+  create_invoice: ['ADMIN', 'ACCOUNTANT', 'RECEPTIONIST'],
+  generate_invoice: ['ADMIN', 'ACCOUNTANT', 'RECEPTIONIST'],
+  record_payment: ['ADMIN', 'ACCOUNTANT', 'RECEPTIONIST'],
+  show_invoices: ['ADMIN', 'ACCOUNTANT', 'RECEPTIONIST'],
+  check_overdue: ['ADMIN', 'ACCOUNTANT', 'RECEPTIONIST'],
+  show_revenue: ['ADMIN', 'ACCOUNTANT'],
+  // Inventory
+  check_stock: ['ADMIN', 'DOCTOR', 'LAB_TECH'],
+  low_stock: ['ADMIN', 'DOCTOR', 'LAB_TECH'],
+  add_inventory_item: ['ADMIN'],
+  update_stock: ['ADMIN', 'LAB_TECH'],
+  // Lab
+  create_lab_order: ['ADMIN', 'DOCTOR', 'LAB_TECH'],
+  update_lab_order: ['ADMIN', 'DOCTOR', 'LAB_TECH'],
+  show_lab_orders: ['ADMIN', 'DOCTOR', 'LAB_TECH'],
+  // Prescriptions & Medications
+  create_prescription: ['ADMIN', 'DOCTOR'],
+  show_prescriptions: ['ADMIN', 'DOCTOR'],
+  add_medication: ['ADMIN', 'DOCTOR'],
+  search_medications: ['ADMIN', 'DOCTOR', 'RECEPTIONIST'],
+  // Staff & Analytics
+  show_staff: ['ADMIN', 'DOCTOR', 'RECEPTIONIST'],
+  daily_summary: ['ADMIN', 'DOCTOR', 'ACCOUNTANT', 'RECEPTIONIST'],
+}
+
+export function canRoleExecuteIntent(userRole: string | undefined, intent: string): boolean {
+  const allowed = INTENT_ALLOWED_ROLES[intent]
+  if (!allowed) return true
+  if (!userRole) return false
+  return allowed.includes(userRole)
+}
+
 // ---------------------------------------------------------------------------
 // Dispatcher — maps intent name to executor
 // ---------------------------------------------------------------------------
 export async function executeIntent(
   intent: string,
   params: Record<string, string>,
-  hospitalId: string
+  hospitalId: string,
+  userRole?: string
 ): Promise<any> {
+  if (
+    userRole !== undefined &&
+    INTENT_ALLOWED_ROLES[intent] &&
+    !canRoleExecuteIntent(userRole, intent)
+  ) {
+    return {
+      success: false,
+      forbidden: true,
+      message: 'You do not have permission to perform this action.',
+    }
+  }
+
   switch (intent) {
     // Patient
     case 'create_patient':

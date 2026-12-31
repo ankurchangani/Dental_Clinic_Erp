@@ -164,10 +164,10 @@ export function MobileSidebar({ role, hospitalName, hospitalLogo }: MobileSideba
                         href={item.href}
                         onClick={() => setMobileOpen(false)}
                         className={cn(
-                          'msb-nav-item relative flex h-10 items-center gap-3 rounded-md px-3 text-sm transition-all duration-150 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring',
+                          'msb-nav-item relative flex h-10 items-center gap-3 rounded-lg px-3 text-sm transition-all duration-150 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring',
                           isActive
-                            ? 'bg-secondary text-secondary-foreground font-medium'
-                            : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground'
+                            ? 'bg-accent text-accent-foreground font-semibold'
+                            : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground'
                         )}
                       >
                         {isActive && (

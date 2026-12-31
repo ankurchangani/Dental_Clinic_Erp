@@ -48,8 +48,14 @@ vi.mock('@/lib/prisma', () => ({
     },
     // AI models use Prisma's "aI" prefix convention
     aIConversation: {
+      findFirst: vi.fn(),
       create: vi.fn(),
+      update: vi.fn().mockResolvedValue({}),
       count: vi.fn(),
+    },
+    aIMessage: {
+      create: vi.fn().mockResolvedValue({}),
+      findMany: vi.fn(),
     },
     aISkillExecution: {
       create: vi.fn(),
@@ -73,10 +79,9 @@ vi.mock('@/lib/api-helpers', () => ({
   requireAuthAndRole: vi.fn(),
 }))
 
-// Shared rate limiter — default allowed; the rate-limit test blocks it.
-vi.mock('@/lib/rate-limit', () => ({
-  checkRateLimit: vi.fn().mockResolvedValue({ allowed: true, remaining: 1, retryAfterMs: 0 }),
-  getClientIp: vi.fn(() => 'test-ip'),
+// Arcjet AI rate limiter — default allowed; the rate-limit test blocks it.
+vi.mock('@/lib/security/arcjet', () => ({
+  protectRoute: vi.fn().mockResolvedValue(null),
 }))
 
 vi.mock('@/lib/ai/openrouter', () => ({
@@ -124,7 +129,7 @@ import { POST as clinicalPOST } from '@/app/api/ai/clinical/route'
 import { POST as webhooksPOST } from '@/app/api/webhooks/route'
 
 import { requireAuthAndRole } from '@/lib/api-helpers'
-import { checkRateLimit } from '@/lib/rate-limit'
+import { protectRoute } from '@/lib/security/arcjet'
 import { prisma } from '@/lib/prisma'
 import { complete, streamResponse } from '@/lib/ai/openrouter'
 import { dispatchEvent } from '@/lib/ai/event-dispatcher'
@@ -168,7 +173,12 @@ describe('POST /api/ai/chat', () => {
     mockAuth()
     setupHospitalMock()
     vi.mocked(prisma.auditLog.count).mockResolvedValue(0)
-    vi.mocked(prisma.aIConversation.create).mockResolvedValue({ id: 'conv-1' } as any)
+    vi.mocked(prisma.aIConversation.create).mockResolvedValue({
+      id: 'conv-1',
+      title: 'Hello',
+    } as any)
+    vi.mocked(prisma.aIConversation.update).mockResolvedValue({ id: 'conv-1' } as any)
+    vi.mocked(prisma.aIMessage.create).mockResolvedValue({ id: 'msg-1' } as any)
     vi.mocked(prisma.auditLog.create).mockResolvedValue({ id: 'audit-1' } as any)
   })
 
@@ -224,12 +234,13 @@ describe('POST /api/ai/chat', () => {
     expect(data.error).toBe('messages array is required')
   })
 
-  it('returns 429 when rate limited (100+ recent requests)', async () => {
-    vi.mocked(checkRateLimit).mockResolvedValueOnce({
-      allowed: false,
-      remaining: 0,
-      retryAfterMs: 30000,
-    })
+  it('returns 429 when Arcjet AI rate limit is exceeded', async () => {
+    vi.mocked(protectRoute).mockResolvedValueOnce(
+      NextResponse.json(
+        { error: 'Too many requests. Please try again later.' },
+        { status: 429, headers: { 'Retry-After': '60' } }
+      )
+    )
 
     const req = new Request('http://localhost/api/ai/chat', {
       method: 'POST',
@@ -240,7 +251,7 @@ describe('POST /api/ai/chat', () => {
 
     expect(res.status).toBe(429)
     const data = await res.json()
-    expect(data.error).toContain('Rate limit')
+    expect(data.error).toContain('Too many requests')
   })
 
   it('successfully streams a response', async () => {

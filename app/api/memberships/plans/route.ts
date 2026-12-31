@@ -56,7 +56,10 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json()
-    const { name, description, price, duration, benefits, maxMembers } = body
+    const { name, description, price, duration, durationMonths, benefits, maxMembers, isActive } =
+      body
+    const parsedPrice = Number(price)
+    const parsedDuration = Number(duration ?? durationMonths)
 
     if (!name?.trim()) {
       return NextResponse.json(
@@ -64,13 +67,17 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       )
     }
-    if (!price || price <= 0) {
+    if (!Number.isFinite(parsedPrice) || parsedPrice <= 0) {
       return NextResponse.json(
         { error: await translateError('Valid price is required') },
         { status: 400 }
       )
     }
-    if (!duration || duration <= 0) {
+    if (
+      !Number.isFinite(parsedDuration) ||
+      !Number.isInteger(parsedDuration) ||
+      parsedDuration <= 0
+    ) {
       return NextResponse.json(
         { error: await translateError('Valid duration (months) is required') },
         { status: 400 }
@@ -82,10 +89,11 @@ export async function POST(request: NextRequest) {
         hospitalId,
         name: name.trim(),
         description: description?.trim() || null,
-        price,
-        duration,
+        price: parsedPrice,
+        duration: parsedDuration,
         benefits: benefits || [],
-        maxMembers: maxMembers || null,
+        maxMembers: maxMembers ? Number(maxMembers) : null,
+        ...(isActive !== undefined && { isActive: Boolean(isActive) }),
       },
     })
 

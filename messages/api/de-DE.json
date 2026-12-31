@@ -472,7 +472,6 @@
   "Provider name is required": "Der Name des Versicherers ist erforderlich",
   "Provider not found": "Versicherer nicht gefunden",
   "Query execution error": "Fehler beim Ausführen der Abfrage",
-  "Rate limit exceeded. Try again shortly.": "Anfragelimit überschritten. Versuchen Sie es gleich noch einmal.",
   "Razorpay credentials (keyId, keySecret) are required": "Razorpay-Zugangsdaten (keyId, keySecret) sind erforderlich",
   "Referral not found": "Empfehlung nicht gefunden",
   "Referrer patient not found": "Empfehlender Patient nicht gefunden",
@@ -595,5 +594,12 @@
   "shifts must be an array": "shifts muss ein Array sein",
   "templateId is required": "templateId ist erforderlich",
   "token, orderId, paymentId are required": "token, orderId und paymentId sind erforderlich",
-  "The clinic is closed on this day": "Die Praxis ist an diesem Tag geschlossen"
+  "The clinic is closed on this day": "Die Praxis ist an diesem Tag geschlossen",
+  "Invalid request payload": "Ungültige Anfrage-Nutzlast",
+  "Inventory batch not found for this item": "Bestandscharge für diesen Artikel nicht gefunden",
+  "Insufficient batch stock for this transaction": "Unzureichender Chargenbestand für diese Transaktion",
+  "You do not have permission to perform this action": "Sie sind nicht berechtigt, diese Aktion auszuführen",
+  "Down payment must be zero or positive": "Anzahlung muss null oder positiv sein",
+  "Interest rate must be between 0 and 100": "Zinssatz muss zwischen 0 und 100 liegen",
+  "Down payment covers full invoice balance; record a direct payment instead": "Anzahlung deckt den gesamten Rechnungsbetrag ab; erfassen Sie stattdessen eine direkte Zahlung"
 }

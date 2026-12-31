@@ -119,14 +119,14 @@ export default function DashboardPage() {
   const formatCurrency = (amount: number) => fmtCurrency(amount, { maximumFractionDigits: 0 })
 
   const getGrowthIcon = (growth: number) => {
-    if (growth > 0) return <ArrowUpRight className="h-4 w-4 text-green-600" />
-    if (growth < 0) return <ArrowDownRight className="h-4 w-4 text-red-600" />
+    if (growth > 0) return <ArrowUpRight className="h-4 w-4 text-success" />
+    if (growth < 0) return <ArrowDownRight className="h-4 w-4 text-danger" />
     return null
   }
 
   const getGrowthColor = (growth: number) => {
-    if (growth > 0) return 'text-green-600'
-    if (growth < 0) return 'text-red-600'
+    if (growth > 0) return 'text-success font-medium'
+    if (growth < 0) return 'text-danger font-medium'
     return 'text-muted-foreground'
   }
 
@@ -149,11 +149,11 @@ export default function DashboardPage() {
       <div className="space-y-6">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">{t('title')}</h1>
-          <p className="text-muted-foreground text-red-600">{t('failedSubtitle')}</p>
+          <p className="text-danger">{t('failedSubtitle')}</p>
         </div>
-        <Card className="border-red-200">
+        <Card className="border-danger/30 bg-pastel-coral/40">
           <CardContent className="pt-6">
-            <div className="flex items-center gap-2 text-red-600">
+            <div className="flex items-center gap-2 text-danger">
               <AlertCircle className="h-5 w-5" />
               <p>{error || t('genericError')}</p>
             </div>
@@ -171,7 +171,7 @@ export default function DashboardPage() {
       {/* Welcome message */}
       <div>
         <h1 className="text-2xl md:text-3xl font-bold tracking-tight">{t('title')}</h1>
-        <p className="text-muted-foreground">{t('welcomeSubtitle')}</p>
+        <p className="text-muted-foreground mt-0.5">{t('welcomeSubtitle')}</p>
       </div>
 
       {/* AI Insights */}
@@ -181,16 +181,20 @@ export default function DashboardPage() {
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         {/* Total Patients */}
         <StaggerItem index={0}>
-          <Card className="h-full hover:shadow-md hover:border-primary/20">
+          <Card className="h-full hover:shadow-md hover:border-primary/25">
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">{t('totalPatients')}</CardTitle>
-              <Users className="h-4 w-4 text-muted-foreground" />
+              <CardTitle className="text-sm font-medium text-muted-foreground">
+                {t('totalPatients')}
+              </CardTitle>
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-pastel-mint text-primary">
+                <Users className="h-4 w-4" />
+              </div>
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">
+              <div className="text-2xl font-bold tabular-nums">
                 <AnimatedNumber value={stats.overview.totalPatients} format={formatNumber} />
               </div>
-              <div className="flex items-center gap-1 text-xs text-muted-foreground">
+              <div className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
                 {getGrowthIcon(stats.overview.patientGrowth)}
                 <span className={getGrowthColor(stats.overview.patientGrowth)}>
                   {stats.overview.patientGrowth > 0 ? '+' : ''}
@@ -204,16 +208,20 @@ export default function DashboardPage() {
 
         {/* Today's Appointments */}
         <StaggerItem index={1}>
-          <Card className="h-full hover:shadow-md hover:border-primary/20">
+          <Card className="h-full hover:shadow-md hover:border-primary/25">
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">{t('todayAppointments')}</CardTitle>
-              <Calendar className="h-4 w-4 text-muted-foreground" />
+              <CardTitle className="text-sm font-medium text-muted-foreground">
+                {t('todayAppointments')}
+              </CardTitle>
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-pastel-blue text-info">
+                <Calendar className="h-4 w-4" />
+              </div>
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">
+              <div className="text-2xl font-bold tabular-nums">
                 <AnimatedNumber value={stats.overview.todayAppointments} />
               </div>
-              <p className="text-xs text-muted-foreground">
+              <p className="mt-1 text-xs text-muted-foreground">
                 {t('completedPending', {
                   completed: stats.overview.completedAppointmentsToday,
                   pending: stats.overview.pendingAppointmentsToday,
@@ -225,16 +233,20 @@ export default function DashboardPage() {
 
         {/* This Month Revenue */}
         <StaggerItem index={2}>
-          <Card className="h-full hover:shadow-md hover:border-primary/20">
+          <Card className="h-full hover:shadow-md hover:border-primary/25">
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">{t('thisMonthRevenue')}</CardTitle>
-              <TrendingUp className="h-4 w-4 text-muted-foreground" />
+              <CardTitle className="text-sm font-medium text-muted-foreground">
+                {t('thisMonthRevenue')}
+              </CardTitle>
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-pastel-amber text-warning">
+                <TrendingUp className="h-4 w-4" />
+              </div>
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">
+              <div className="text-2xl font-bold tabular-nums">
                 <AnimatedNumber value={stats.overview.thisMonthRevenue} format={formatCurrency} />
               </div>
-              <div className="flex items-center gap-1 text-xs text-muted-foreground">
+              <div className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
                 {getGrowthIcon(stats.overview.revenueGrowth)}
                 <span className={getGrowthColor(stats.overview.revenueGrowth)}>
                   {stats.overview.revenueGrowth > 0 ? '+' : ''}
@@ -248,16 +260,20 @@ export default function DashboardPage() {
 
         {/* Pending Payments */}
         <StaggerItem index={3}>
-          <Card className="h-full hover:shadow-md hover:border-primary/20">
+          <Card className="h-full hover:shadow-md hover:border-primary/25">
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">{t('pendingPayments')}</CardTitle>
-              <Receipt className="h-4 w-4 text-muted-foreground" />
+              <CardTitle className="text-sm font-medium text-muted-foreground">
+                {t('pendingPayments')}
+              </CardTitle>
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-pastel-coral text-danger">
+                <Receipt className="h-4 w-4" />
+              </div>
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">
+              <div className="text-2xl font-bold tabular-nums">
                 <AnimatedNumber value={stats.overview.pendingPayments} format={formatCurrency} />
               </div>
-              <p className="text-xs text-muted-foreground">{t('outstandingReceivables')}</p>
+              <p className="mt-1 text-xs text-muted-foreground">{t('outstandingReceivables')}</p>
             </CardContent>
           </Card>
         </StaggerItem>
@@ -331,12 +347,14 @@ export default function DashboardPage() {
                     <div
                       key={apt.id}
                       style={{ '--stagger-index': idx } as React.CSSProperties}
-                      className="stagger-item flex items-start gap-3 text-sm rounded-md p-1.5 -mx-1.5 transition-colors duration-150 hover:bg-muted/50"
+                      className="stagger-item flex items-start gap-3 text-sm rounded-lg p-2 -mx-2 transition-colors duration-150 hover:bg-accent/40"
                     >
-                      <Calendar className="h-4 w-4 mt-0.5 text-muted-foreground shrink-0" />
-                      <div className="flex-1 space-y-1">
-                        <p className="font-medium">{apt.patientName}</p>
-                        <p className="text-muted-foreground text-xs">
+                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-pastel-mint text-primary">
+                        <Calendar className="h-4 w-4" />
+                      </div>
+                      <div className="flex-1 space-y-0.5 min-w-0">
+                        <p className="font-medium truncate">{apt.patientName}</p>
+                        <p className="text-muted-foreground text-xs truncate">
                           {formatDate(apt.date)}, {formatTime(apt.time)} • {apt.doctorName}
                         </p>
                       </div>
@@ -380,7 +398,7 @@ export default function DashboardPage() {
                         `${name}: ${percent ? (percent * 100).toFixed(0) : 0}%`
                       }
                       outerRadius={80}
-                      fill="#8884d8"
+                      fill="hsl(var(--chart-1))"
                       dataKey="value"
                       isAnimationActive={chartsAnimate}
                       animationDuration={550}
@@ -434,7 +452,7 @@ export default function DashboardPage() {
                       dataKey="revenue"
                       fill="hsl(var(--primary))"
                       name={t('revenue')}
-                      radius={[4, 4, 0, 0]}
+                      radius={[6, 6, 0, 0]}
                       isAnimationActive={chartsAnimate}
                       animationDuration={550}
                       animationEasing="ease-out"
@@ -486,9 +504,9 @@ export default function DashboardPage() {
                   <Bar
                     yAxisId="left"
                     dataKey="count"
-                    fill="#8884d8"
+                    fill="hsl(var(--chart-1))"
                     name={t('count')}
-                    radius={[4, 4, 0, 0]}
+                    radius={[6, 6, 0, 0]}
                     isAnimationActive={chartsAnimate}
                     animationDuration={550}
                     animationEasing="ease-out"
@@ -496,9 +514,9 @@ export default function DashboardPage() {
                   <Bar
                     yAxisId="right"
                     dataKey="revenue"
-                    fill="#82ca9d"
+                    fill="hsl(var(--chart-2))"
                     name={t('revenueWithCurrency', { currency: currencySymbol })}
-                    radius={[4, 4, 0, 0]}
+                    radius={[6, 6, 0, 0]}
                     isAnimationActive={chartsAnimate}
                     animationDuration={550}
                     animationEasing="ease-out"
@@ -528,15 +546,15 @@ export default function DashboardPage() {
                   <div
                     key={item.id}
                     style={{ '--stagger-index': idx } as React.CSSProperties}
-                    className="stagger-item flex items-center justify-between text-sm rounded-md p-1.5 -mx-1.5 transition-colors duration-150 hover:bg-muted/50"
+                    className="stagger-item flex items-center justify-between text-sm rounded-lg p-2 -mx-2 transition-colors duration-150 hover:bg-accent/40"
                   >
-                    <div className="flex-1">
-                      <p className="font-medium">{item.name}</p>
+                    <div className="flex-1 min-w-0 pr-2">
+                      <p className="font-medium truncate">{item.name}</p>
                       <p className="text-xs text-muted-foreground">
                         {t('minStock', { min: item.minimumStock, unit: item.unit })}
                       </p>
                     </div>
-                    <div className="text-red-600 font-medium tabular-nums">
+                    <div className="rounded-full bg-pastel-coral px-2.5 py-0.5 text-xs text-danger font-semibold tabular-nums shrink-0">
                       {item.currentStock} {item.unit}
                     </div>
                   </div>
@@ -563,10 +581,10 @@ export default function DashboardPage() {
         <CardContent className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
           <Link
             href="/patients/new"
-            className="group flex items-center gap-4 rounded-lg border p-4 transition-all duration-150 hover:bg-accent hover:border-primary/25 hover:shadow-xs"
+            className="group flex items-center gap-4 rounded-xl border border-border/90 bg-card p-4 transition-all duration-150 hover:bg-accent/45 hover:border-primary/25 hover:shadow-xs"
           >
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 transition-transform duration-150 group-hover:scale-105">
-              <Users className="h-5 w-5 text-primary" />
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-pastel-mint text-primary transition-transform duration-150 group-hover:scale-105">
+              <Users className="h-5 w-5" />
             </div>
             <div className="min-w-0">
               <p className="font-medium">{t('addPatient')}</p>
@@ -575,10 +593,10 @@ export default function DashboardPage() {
           </Link>
           <Link
             href="/appointments/new"
-            className="group flex items-center gap-4 rounded-lg border p-4 transition-all duration-150 hover:bg-accent hover:border-primary/25 hover:shadow-xs"
+            className="group flex items-center gap-4 rounded-xl border border-border/90 bg-card p-4 transition-all duration-150 hover:bg-accent/45 hover:border-primary/25 hover:shadow-xs"
           >
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 transition-transform duration-150 group-hover:scale-105">
-              <Calendar className="h-5 w-5 text-primary" />
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-pastel-blue text-info transition-transform duration-150 group-hover:scale-105">
+              <Calendar className="h-5 w-5" />
             </div>
             <div className="min-w-0">
               <p className="font-medium">{t('bookAppointment')}</p>
@@ -587,10 +605,10 @@ export default function DashboardPage() {
           </Link>
           <Link
             href="/billing"
-            className="group flex items-center gap-4 rounded-lg border p-4 transition-all duration-150 hover:bg-accent hover:border-primary/25 hover:shadow-xs"
+            className="group flex items-center gap-4 rounded-xl border border-border/90 bg-card p-4 transition-all duration-150 hover:bg-accent/45 hover:border-primary/25 hover:shadow-xs"
           >
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 transition-transform duration-150 group-hover:scale-105">
-              <Receipt className="h-5 w-5 text-primary" />
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-pastel-amber text-warning transition-transform duration-150 group-hover:scale-105">
+              <Receipt className="h-5 w-5" />
             </div>
             <div className="min-w-0">
               <p className="font-medium">{t('createInvoice')}</p>
@@ -599,10 +617,10 @@ export default function DashboardPage() {
           </Link>
           <Link
             href="/reports"
-            className="group flex items-center gap-4 rounded-lg border p-4 transition-all duration-150 hover:bg-accent hover:border-primary/25 hover:shadow-xs"
+            className="group flex items-center gap-4 rounded-xl border border-border/90 bg-card p-4 transition-all duration-150 hover:bg-accent/45 hover:border-primary/25 hover:shadow-xs"
           >
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 transition-transform duration-150 group-hover:scale-105">
-              <TrendingUp className="h-5 w-5 text-primary" />
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-pastel-lavender text-primary transition-transform duration-150 group-hover:scale-105">
+              <TrendingUp className="h-5 w-5" />
             </div>
             <div className="min-w-0">
               <p className="font-medium">{t('viewReports')}</p>

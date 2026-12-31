@@ -28,49 +28,59 @@ const settingsCategories = [
     key: 'setupGuide',
     icon: BookOpen,
     href: '/settings/setup-guide',
-    color: 'text-amber-600 bg-amber-50',
+    color: 'text-warning bg-pastel-amber',
   },
-  { key: 'clinic', icon: Building2, href: '/settings/clinic', color: 'text-blue-600 bg-blue-50' },
+  { key: 'clinic', icon: Building2, href: '/settings/clinic', color: 'text-info bg-pastel-blue' },
   {
     key: 'appointments',
     icon: Calendar,
     href: '/settings/appointments',
-    color: 'text-green-600 bg-green-50',
+    color: 'text-success bg-pastel-mint',
   },
   {
     key: 'billing',
     icon: Receipt,
     href: '/settings/billing',
-    color: 'text-purple-600 bg-purple-50',
+    color: 'text-primary bg-pastel-lavender',
   },
   {
     key: 'communications',
     icon: MessageSquare,
     href: '/settings/communications',
-    color: 'text-orange-600 bg-orange-50',
+    color: 'text-warning bg-pastel-amber',
   },
   {
     key: 'procedures',
     icon: SettingsIcon,
     href: '/settings/procedures',
-    color: 'text-pink-600 bg-pink-50',
+    color: 'text-danger bg-pastel-coral',
   },
-  { key: 'users', icon: Users, href: '/staff', color: 'text-indigo-600 bg-indigo-50' },
-  { key: 'system', icon: Database, href: '/settings/system', color: 'text-red-600 bg-red-50' },
-  { key: 'security', icon: Shield, href: '/settings/security', color: 'text-teal-600 bg-teal-50' },
+  { key: 'users', icon: Users, href: '/staff', color: 'text-info bg-pastel-lavender' },
+  { key: 'system', icon: Database, href: '/settings/system', color: 'text-danger bg-pastel-coral' },
+  {
+    key: 'security',
+    icon: Shield,
+    href: '/settings/security',
+    color: 'text-primary bg-pastel-mint',
+  },
   {
     key: 'integrations',
     icon: Link2,
     href: '/settings/integrations',
-    color: 'text-cyan-600 bg-cyan-50',
+    color: 'text-info bg-pastel-blue',
   },
   {
     key: 'import',
     icon: Upload,
     href: '/settings/import',
-    color: 'text-emerald-600 bg-emerald-50',
+    color: 'text-success bg-pastel-mint',
   },
-  { key: 'profile', icon: Languages, href: '/settings/profile', color: 'text-sky-600 bg-sky-50' },
+  {
+    key: 'profile',
+    icon: Languages,
+    href: '/settings/profile',
+    color: 'text-primary bg-pastel-blue',
+  },
 ]
 
 export default function SettingsPage() {
@@ -154,7 +164,7 @@ export default function SettingsPage() {
             </div>
             <div className="flex justify-between">
               <span className="text-muted-foreground">{t('database')}</span>
-              <span className="font-medium">MySQL</span>
+              <span className="font-medium">PostgreSQL (Supabase)</span>
             </div>
             <div className="flex justify-between">
               <span className="text-muted-foreground">{t('environment')}</span>

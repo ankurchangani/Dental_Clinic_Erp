@@ -20,6 +20,7 @@ import { prisma } from '@/lib/prisma'
 import { complete, extractJSON } from '@/lib/ai/openrouter'
 import { getModelByTier } from '@/lib/ai/models'
 import { translateError } from '@/lib/i18n/api-messages'
+import { protectRoute } from '@/lib/security/arcjet'
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -32,12 +33,29 @@ function safeParseJSON(raw: string): Record<string, unknown> | null {
   }
 }
 
+const CLINICAL_ROLE_MAP: Record<string, string[]> = {
+  patient_summary: ['ADMIN', 'DOCTOR'],
+  drug_check: ['ADMIN', 'DOCTOR'],
+  clinical_notes: ['ADMIN', 'DOCTOR'],
+  cost_estimate: ['ADMIN', 'DOCTOR', 'RECEPTIONIST'],
+  consent_form: ['ADMIN', 'DOCTOR', 'RECEPTIONIST'],
+  duplicate_check: ['ADMIN', 'DOCTOR', 'RECEPTIONIST'],
+  audit_analysis: ['ADMIN'],
+}
+
 // ---------------------------------------------------------------------------
 // Router
 // ---------------------------------------------------------------------------
 export async function POST(req: NextRequest) {
-  const { error, hospitalId } = await requireAuthAndRole()
-  if (error) return error
+  const { error, user, hospitalId } = await requireAuthAndRole()
+  if (error || !user || !hospitalId) {
+    return (
+      error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
+    )
+  }
+
+  const blocked = await protectRoute(req, 'ai', { userId: user.id })
+  if (blocked) return blocked
 
   let body: Record<string, unknown>
   try {
@@ -46,21 +64,30 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: await translateError('Invalid JSON') }, { status: 400 })
   }
 
-  switch (body.type) {
+  const reqType = typeof body.type === 'string' ? body.type : ''
+  const allowedRoles = CLINICAL_ROLE_MAP[reqType]
+  if (allowedRoles && !allowedRoles.includes(user.role)) {
+    return NextResponse.json(
+      { error: await translateError('Insufficient permissions') },
+      { status: 403 }
+    )
+  }
+
+  switch (reqType) {
     case 'patient_summary':
-      return patientSummary(hospitalId!, body)
+      return patientSummary(hospitalId, body)
     case 'drug_check':
-      return drugCheck(hospitalId!, body)
+      return drugCheck(hospitalId, body)
     case 'cost_estimate':
-      return costEstimate(hospitalId!, body)
+      return costEstimate(hospitalId, body)
     case 'consent_form':
-      return consentForm(hospitalId!, body)
+      return consentForm(hospitalId, body)
     case 'clinical_notes':
-      return clinicalNotes(hospitalId!, body)
+      return clinicalNotes(hospitalId, body)
     case 'duplicate_check':
-      return duplicateCheck(hospitalId!, body)
+      return duplicateCheck(hospitalId, body)
     case 'audit_analysis':
-      return auditAnalysis(hospitalId!, body)
+      return auditAnalysis(hospitalId, body)
     default:
       return NextResponse.json(
         { error: await translateError('Unknown clinical type') },

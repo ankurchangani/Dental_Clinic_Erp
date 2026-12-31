@@ -31,17 +31,39 @@ export interface CompletionResponse {
   model: string
 }
 
-export interface AIProvider {
-  complete(messages: ChatMessage[], config?: Partial<ModelConfig>): Promise<CompletionResponse>
-  streamResponse(messages: ChatMessage[], config?: Partial<ModelConfig>): Promise<Response>
+export interface ProviderRequestConfig extends Partial<ModelConfig> {
+  signal?: AbortSignal
 }
 
-export type ProviderName = 'openrouter' | 'anthropic' | 'bedrock'
+export interface AIProvider {
+  complete(messages: ChatMessage[], config?: ProviderRequestConfig): Promise<CompletionResponse>
+  streamResponse(messages: ChatMessage[], config?: ProviderRequestConfig): Promise<Response>
+}
 
-/** The configured provider, defaulting to OpenRouter. */
+export type ProviderName = 'openrouter' | 'anthropic' | 'bedrock' | 'gemini'
+
+function hasGeminiKey(): boolean {
+  return Boolean(
+    process.env.GEMINI_API_KEY?.trim() ||
+    process.env.GEMNI_API_KEY?.trim() ||
+    process.env.GOOGLE_API_KEY?.trim()
+  )
+}
+
+/**
+ * The configured provider.
+ * Uses explicit `AI_PROVIDER` when set; otherwise defaults to `gemini` when a
+ * Gemini API key is present without `OPENROUTER_API_KEY`, else `openrouter`.
+ */
 export function getProviderName(): ProviderName {
-  const p = (process.env.AI_PROVIDER || 'openrouter').toLowerCase()
-  return p === 'anthropic' || p === 'bedrock' ? p : 'openrouter'
+  const raw = (process.env.AI_PROVIDER || '').trim().toLowerCase()
+  if (raw === 'anthropic' || raw === 'bedrock' || raw === 'gemini' || raw === 'openrouter') {
+    return raw
+  }
+  if (!raw && !process.env.OPENROUTER_API_KEY?.trim() && hasGeminiKey()) {
+    return 'gemini'
+  }
+  return 'openrouter'
 }
 
 let cached: AIProvider | undefined
@@ -53,6 +75,9 @@ export async function getAIProvider(): Promise<AIProvider> {
   if (cached && cachedName === name) return cached
 
   switch (name) {
+    case 'gemini':
+      cached = (await import('./providers/gemini')).geminiProvider
+      break
     case 'anthropic':
       cached = (await import('./providers/anthropic')).anthropicProvider
       break
@@ -69,7 +94,7 @@ export async function getAIProvider(): Promise<AIProvider> {
 /** Non-streaming chat completion through the active provider. */
 export async function complete(
   messages: ChatMessage[],
-  config: Partial<ModelConfig> = {}
+  config: ProviderRequestConfig = {}
 ): Promise<CompletionResponse> {
   return (await getAIProvider()).complete(messages, config)
 }
@@ -77,7 +102,7 @@ export async function complete(
 /** Streaming SSE response (`data: {"text":...}` then `data: {"done":true}`). */
 export async function streamResponse(
   messages: ChatMessage[],
-  config: Partial<ModelConfig> = {}
+  config: ProviderRequestConfig = {}
 ): Promise<Response> {
   return (await getAIProvider()).streamResponse(messages, config)
 }

@@ -4,14 +4,20 @@ import { requireAuthAndRole } from '@/lib/api-helpers'
 import { generateClaimNo } from '@/lib/billing-utils'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { protectRoute } from '@/lib/security/arcjet'
 
 // GET - List insurance claims with filters
 export async function GET(request: NextRequest) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, hospitalId, user } = await requireAuthAndRole()
   if (error || !hospitalId) {
     return (
       error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
     )
+  }
+
+  if (user?.id) {
+    const blocked = await protectRoute(request, 'billing', { userId: user.id })
+    if (blocked) return blocked
   }
 
   try {
@@ -138,6 +144,16 @@ export async function GET(request: NextRequest) {
 // POST - Create new insurance claim
 export async function POST(request: NextRequest) {
   const { error, hospitalId, session } = await requireAuthAndRole()
+  if (error || !hospitalId) {
+    return (
+      error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
+    )
+  }
+
+  if (session?.user?.id) {
+    const blocked = await protectRoute(request, 'billing', { userId: session.user.id })
+    if (blocked) return blocked
+  }
   if (error || !hospitalId) {
     return (
       error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })

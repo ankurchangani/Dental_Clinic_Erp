@@ -4,17 +4,21 @@ import { prisma } from '@/lib/prisma'
 import { complete } from '@/lib/ai/openrouter'
 import { getModelByTier } from '@/lib/ai/models'
 import { translateError } from '@/lib/i18n/api-messages'
+import { protectRoute } from '@/lib/security/arcjet'
 
 /**
  * GET /api/ai/briefing
  * Generates an AI-powered morning briefing for the authenticated ADMIN user.
  */
-export async function GET() {
+export async function GET(req: Request) {
   const { error, user, hospitalId } = await requireAuthAndRole(['ADMIN'])
   if (error || !user || !hospitalId)
     return (
       error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
     )
+
+  const blocked = await protectRoute(req, 'ai', { userId: user.id })
+  if (blocked) return blocked
 
   const today = new Date()
   const todayStr = today.toISOString().split('T')[0]

@@ -5,6 +5,7 @@ import { buildContext, serializeContext } from '@/lib/ai/context-builder'
 import { complete, extractJSON } from '@/lib/ai/openrouter'
 import { getModelByTier } from '@/lib/ai/models'
 import { translateError } from '@/lib/i18n/api-messages'
+import { protectRoute } from '@/lib/security/arcjet'
 
 function suggestionsPrompt(contextStr: string, page: string) {
   return `You are the context-aware suggestion engine for DentalERP.
@@ -45,6 +46,9 @@ export async function GET(req: NextRequest) {
     return (
       error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
     )
+
+  const blocked = await protectRoute(req, 'ai', { userId: user.id })
+  if (blocked) return blocked
 
   const searchParams = req.nextUrl.searchParams
   const page = searchParams.get('page') || '/dashboard'

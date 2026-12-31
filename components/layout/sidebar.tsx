@@ -168,10 +168,10 @@ export function Sidebar({ role, hospitalName, hospitalLogo, plan }: SidebarProps
                           <Link
                             href={item.href}
                             className={cn(
-                              'group relative flex h-10 min-w-0 items-center overflow-hidden rounded-md text-sm transition-colors duration-150 active:scale-[0.99] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring',
+                              'group relative flex h-10 min-w-0 items-center overflow-hidden rounded-lg text-sm transition-colors duration-150 active:scale-[0.99] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring',
                               isActive
-                                ? 'bg-secondary text-secondary-foreground font-medium shadow-2xs'
-                                : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground'
+                                ? 'bg-accent text-accent-foreground font-semibold shadow-2xs'
+                                : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground'
                             )}
                           >
                             {isActive && (

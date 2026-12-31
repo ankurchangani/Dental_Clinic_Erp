@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import prisma from '@/lib/prisma'
+import { getAuthenticatedHospital } from '@/lib/api-helpers'
 import { z } from 'zod'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
@@ -84,13 +85,20 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
 // GET /api/communications/surveys/[id]/responses - Get survey responses
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const { error, hospitalId } = await getAuthenticatedHospital()
+  if (error || !hospitalId) {
+    return error || NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  }
+
   try {
     const { id } = await params
-    // This endpoint requires authentication
-    // const session = await auth();
-    // if (!session?.user) {
-    //   return NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 });
-    // }
+    const survey = await prisma.survey.findFirst({
+      where: { id, hospitalId },
+      select: { id: true },
+    })
+    if (!survey) {
+      return NextResponse.json({ error: await translateError('Survey not found') }, { status: 404 })
+    }
 
     const searchParams = req.nextUrl.searchParams
     const limit = searchParams.get('limit') ? parseInt(searchParams.get('limit')!) : 100

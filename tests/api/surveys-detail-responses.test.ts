@@ -3,6 +3,7 @@ import prisma from '@/tests/__mocks__/prisma'
 
 const mockAuth = vi.hoisted(() => ({
   requireAuthAndRole: vi.fn(),
+  getAuthenticatedHospital: vi.fn(),
 }))
 
 vi.mock('@/lib/api-helpers', () => mockAuth)
@@ -42,6 +43,11 @@ describe('Surveys Detail & Responses API', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mockAuth.requireAuthAndRole.mockResolvedValue({
+      error: null,
+      hospitalId: 'hospital-1',
+      session: { user: { id: 'user-1', role: 'ADMIN' } },
+    })
+    mockAuth.getAuthenticatedHospital.mockResolvedValue({
       error: null,
       hospitalId: 'hospital-1',
       session: { user: { id: 'user-1', role: 'ADMIN' } },
@@ -256,7 +262,18 @@ describe('Surveys Detail & Responses API', () => {
 
   // ─── GET /api/communications/surveys/[id]/responses ───
   describe('GET /api/communications/surveys/[id]/responses', () => {
+    it('returns 401 when unauthenticated', async () => {
+      mockAuth.getAuthenticatedHospital.mockResolvedValue({
+        error: new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401 }),
+        hospitalId: null,
+      })
+
+      const res = await responsesModule.GET(makeResponseRequest('GET'), ctx)
+      expect(res.status).toBe(401)
+    })
+
     it('returns responses with statistics', async () => {
+      ;(prisma.survey.findFirst as any).mockResolvedValue({ id: 'survey-1' })
       ;(prisma.surveyResponse.findMany as any).mockResolvedValue([
         { id: 'r1', rating: 5, sentiment: 'positive', answers: JSON.stringify({ q1: 'Great' }) },
         { id: 'r2', rating: 3, sentiment: 'neutral', answers: JSON.stringify({ q1: 'OK' }) },
@@ -277,6 +294,7 @@ describe('Surveys Detail & Responses API', () => {
     })
 
     it('handles empty responses', async () => {
+      ;(prisma.survey.findFirst as any).mockResolvedValue({ id: 'survey-1' })
       ;(prisma.surveyResponse.findMany as any).mockResolvedValue([])
 
       const res = await responsesModule.GET(makeResponseRequest('GET'), ctx)

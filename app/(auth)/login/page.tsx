@@ -19,7 +19,7 @@ import { DentalBrandMark } from '@/components/auth/dental-hero-visual'
 import { useAuthTransition } from '@/components/auth/auth-shell'
 
 const loginSchema = z.object({
-  email: z.string().email('Please enter a valid email address'),
+  email: z.string().trim().email('Please enter a valid email address'),
   password: z.string().min(6, 'Password must be at least 6 characters'),
 })
 
@@ -55,15 +55,21 @@ function LoginForm() {
 
     try {
       const { error } = await signIn.email({
-        email: data.email,
+        email: data.email.trim().toLowerCase(),
         password: data.password,
       })
 
       if (error) {
+        const message =
+          error.status === 429
+            ? 'Too many login attempts. Please wait a minute and try again.'
+            : error.message && error.status !== 401
+              ? error.message
+              : t('invalidCredentials')
         toast({
           variant: 'destructive',
           title: t('loginFailed'),
-          description: t('invalidCredentials'),
+          description: message,
         })
       } else {
         setIsSuccess(true)

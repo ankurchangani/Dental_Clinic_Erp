@@ -20,6 +20,7 @@ import {
   differenceInDays,
 } from 'date-fns'
 import { translateError } from '@/lib/i18n/api-messages'
+import { protectRoute } from '@/lib/security/arcjet'
 
 // Helper function to get date range from preset
 function getDateRange(preset: string): { from: Date; to: Date } {
@@ -500,12 +501,17 @@ async function getOperationalAnalytics(dateFrom: Date, dateTo: Date, hospitalId:
 }
 
 export async function GET(request: NextRequest) {
-  const { error, hospitalId } = await requireAuthAndRole()
+  const { error, user, hospitalId } = await requireAuthAndRole()
 
   if (error || !hospitalId) {
     return (
       error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
     )
+  }
+
+  if (user?.id) {
+    const blocked = await protectRoute(request, 'admin', { userId: user.id })
+    if (blocked) return blocked
   }
 
   try {

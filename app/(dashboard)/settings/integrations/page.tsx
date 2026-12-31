@@ -53,8 +53,8 @@ const PROVIDERS: ProviderConfig[] = [
     base: '/api/integrations/google-calendar',
     descKey: 'gcalDesc',
     envVars: 'GOOGLE_CALENDAR_CLIENT_ID and GOOGLE_CALENDAR_CLIENT_SECRET',
-    iconBg: 'bg-blue-50',
-    iconColor: 'text-blue-600',
+    iconBg: 'bg-pastel-blue',
+    iconColor: 'text-info',
   },
   {
     key: 'outlook',
@@ -62,8 +62,8 @@ const PROVIDERS: ProviderConfig[] = [
     base: '/api/integrations/outlook-calendar',
     descKey: 'outlookDesc',
     envVars: 'OUTLOOK_CALENDAR_CLIENT_ID and OUTLOOK_CALENDAR_CLIENT_SECRET',
-    iconBg: 'bg-sky-50',
-    iconColor: 'text-sky-700',
+    iconBg: 'bg-pastel-mint',
+    iconColor: 'text-primary',
   },
 ]
 

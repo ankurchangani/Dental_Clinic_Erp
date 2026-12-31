@@ -6,15 +6,15 @@ import { useAI, type Insight } from './ai-provider'
 import { cn } from '@/lib/utils'
 
 const SEVERITY_STYLES: Record<string, string> = {
-  INFO: 'bg-blue-50 border-blue-200 text-blue-800',
-  WARNING: 'bg-amber-50 border-amber-200 text-amber-800',
-  CRITICAL: 'bg-red-50 border-red-200 text-red-800',
+  INFO: 'bg-pastel-blue/70 border-info/25 text-foreground',
+  WARNING: 'bg-pastel-amber/75 border-warning/25 text-foreground',
+  CRITICAL: 'bg-pastel-coral/75 border-danger/25 text-foreground',
 }
 
 const SEVERITY_BADGE: Record<string, string> = {
-  INFO: 'bg-blue-100 text-blue-700',
-  WARNING: 'bg-amber-100 text-amber-700',
-  CRITICAL: 'bg-red-100 text-red-700',
+  INFO: 'bg-pastel-blue text-info',
+  WARNING: 'bg-pastel-amber text-warning',
+  CRITICAL: 'bg-pastel-coral text-danger',
 }
 
 const CATEGORY_ICONS: Record<string, string> = {
