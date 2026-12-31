@@ -26,15 +26,6 @@
     "self-hosted",
     "docker"
   ],
-  "author": "Abinauv Selvaraj",
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/abinauv/dental-erp.git"
-  },
-  "homepage": "https://github.com/abinauv/dental-erp",
-  "bugs": {
-    "url": "https://github.com/abinauv/dental-erp/issues"
-  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",

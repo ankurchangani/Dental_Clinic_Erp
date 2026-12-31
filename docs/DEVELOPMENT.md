@@ -12,8 +12,6 @@ clinic, use the published image instead: see [SELF_HOSTING.md](../SELF_HOSTING.m
 
 ## Getting started
 
-```bash
-git clone https://github.com/abinauv/dental-erp.git
 cd dental-erp
 npm install
 cp .env.example .env

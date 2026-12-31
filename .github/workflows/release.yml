@@ -25,7 +25,6 @@ concurrency:
 
 env:
   REGISTRY: ghcr.io
-  # abinauv/dental-erp — already lowercase, which GHCR requires.
   IMAGE_NAME: ${{ github.repository }}
   DRY_RUN: ${{ github.event_name != 'push' }}
 
