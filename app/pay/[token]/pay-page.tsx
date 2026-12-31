@@ -14,7 +14,9 @@ import {
   Building2,
   Phone,
   Mail,
+  Smartphone,
 } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
 import { formatCurrency as formatAmount } from '@/lib/i18n/format'
 
 interface PayPageProps {
@@ -49,7 +51,14 @@ interface PayPageProps {
   isPaid: boolean
 }
 
-type PayState = 'idle' | 'loading' | 'checkout' | 'verifying' | 'success' | 'error'
+type PayState =
+  'idle' | 'loading' | 'checkout' | 'demo_checkout' | 'verifying' | 'success' | 'error'
+
+interface DemoCheckoutData {
+  orderId: string
+  amount: number
+  demoSignature: string
+}
 
 export function PayPage({
   token,
@@ -66,6 +75,8 @@ export function PayPage({
   const t = useTranslations('pay')
   const [state, setState] = useState<PayState>('idle')
   const [errorMsg, setErrorMsg] = useState('')
+  const [demoCheckout, setDemoCheckout] = useState<DemoCheckoutData | null>(null)
+  const [demoMethod, setDemoMethod] = useState<'upi' | 'card' | 'netbanking'>('upi')
 
   const formatCurrency = (val: number) =>
     formatAmount(val, { locale, currency, minimumFractionDigits: 0 })
@@ -95,6 +106,14 @@ export function PayPage({
       setState('checkout')
 
       switch (checkout.provider) {
+        case 'demo':
+          setDemoCheckout({
+            orderId: String(checkout.orderId || order?.orderId || ''),
+            amount: Number(checkout.amount || Math.round(amount * 100)),
+            demoSignature: String(checkout.demoSignature || ''),
+          })
+          setState('demo_checkout')
+          break
         case 'razorpay':
           await handleRazorpay(checkout, order)
           break
@@ -212,11 +231,24 @@ export function PayPage({
         const data = await res.json()
         throw new Error(data.error || t('verifyFailed'))
       }
+      setDemoCheckout(null)
       setState('success')
     } catch (err: unknown) {
       setState('error')
       setErrorMsg(err instanceof Error ? err.message : t('verifyFailed'))
     }
+  }
+
+  const handleDemoConfirm = async () => {
+    if (!demoCheckout) return
+    await verifyPayment({
+      token,
+      orderId: demoCheckout.orderId,
+      paymentId: `demo_pay_${Date.now()}`,
+      signature: demoCheckout.demoSignature,
+      demoAmount: String(demoCheckout.amount),
+      demoMethod,
+    })
   }
 
   return (
@@ -312,6 +344,44 @@ export function PayPage({
               <p className="text-sm text-muted-foreground">
                 {state === 'loading' ? t('preparing') : t('waiting')}
               </p>
+            </div>
+          )}
+
+          {state === 'demo_checkout' && demoCheckout && (
+            <div className="space-y-4 rounded-lg border p-3">
+              <div className="flex items-center justify-between text-xs text-amber-800 dark:text-amber-200">
+                <span className="font-medium">{t('demoBadge')}</span>
+                <Badge variant="secondary" className="text-[11px]">
+                  {t('demoTestMode')}
+                </Badge>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                {(
+                  [
+                    { id: 'upi', label: t('demoMethodUpi'), icon: Smartphone },
+                    { id: 'card', label: t('demoMethodCard'), icon: CreditCard },
+                    { id: 'netbanking', label: t('demoMethodBank'), icon: Building2 },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setDemoMethod(opt.id)}
+                    className={`flex flex-col items-center gap-1 rounded-lg border p-2 text-xs font-medium transition-colors ${
+                      demoMethod === opt.id
+                        ? 'border-primary bg-primary/10 text-primary'
+                        : 'border-border hover:bg-muted/60 text-muted-foreground'
+                    }`}
+                  >
+                    <opt.icon className="h-4 w-4" />
+                    <span>{opt.label}</span>
+                  </button>
+                ))}
+              </div>
+              <Button className="w-full" size="lg" onClick={handleDemoConfirm}>
+                <CheckCircle className="h-4 w-4 mr-2" />
+                {t('demoCompletePay')}
+              </Button>
             </div>
           )}
 

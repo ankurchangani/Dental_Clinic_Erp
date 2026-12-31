@@ -36,7 +36,9 @@ function mockApi(records: Record<string, unknown>) {
   const routes = { ...lists, ...records }
   global.fetch = vi.fn(async (url: string, init?: RequestInit) => {
     if (init?.method && init.method !== 'GET') return { ok: true, json: async () => ({ id: 'x' }) }
-    const key = Object.keys(routes).find((prefix) => url.startsWith(prefix))
+    const key = Object.keys(routes)
+      .sort((a, b) => b.length - a.length)
+      .find((prefix) => url.startsWith(prefix))
     if (key) return { ok: true, json: async () => routes[key] }
     return { ok: true, json: async () => ({}) }
   })
@@ -122,6 +124,94 @@ describe('InvoiceEditor (edit)', () => {
       'href',
       '/billing/invoices/inv1'
     )
+  })
+})
+
+describe('InvoiceEditor (create)', () => {
+  const selectFirstPatient = async () => {
+    mockApi({
+      '/api/patients?search=Rahul': { patients: [patient] },
+      '/api/billing/unbilled-treatments?patientId=p1': {
+        treatments: [
+          {
+            treatmentId: 't-rct',
+            treatmentNo: 'TRT-101',
+            description: '',
+            procedure: { code: 'RCT01', name: 'Root Canal' },
+            doctor: 'Dr. Mehta',
+            toothNumbers: '16',
+            quantity: 1,
+            unitPrice: 4500,
+            taxable: true,
+          },
+        ],
+      },
+    })
+
+    render(<InvoiceEditor />)
+    const searchInput = screen.getByPlaceholderText('Search by name, ID, or phone…')
+    fireEvent.change(searchInput, { target: { value: 'Rahul' } })
+    fireEvent.click(await screen.findByText('Rahul Sharma'))
+  }
+
+  it('auto-populates description from treatment name when adding an unbilled treatment and submits cleanly', async () => {
+    await selectFirstPatient()
+
+    const addTreatmentBtn = await screen.findByRole('button', { name: /^Add$/i })
+    fireEvent.click(addTreatmentBtn)
+
+    const descInput = screen.getByDisplayValue('Root Canal (RCT01)')
+    expect(descInput).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Create & Send Invoice' }))
+    await waitFor(() => expect(sent('POST')).toBeTruthy())
+
+    const { url, body } = sent('POST')
+    expect(url).toBe('/api/invoices')
+    expect(body.patientId).toBe('p1')
+    expect(body.status).toBe('PENDING')
+    expect(body.items).toEqual([
+      {
+        treatmentId: 't-rct',
+        description: 'Root Canal (RCT01)',
+        quantity: 1,
+        unitPrice: 4500,
+        taxable: true,
+      },
+    ])
+  })
+
+  it('shows inline validation beside a manual item missing description and submits after fixing it', async () => {
+    await selectFirstPatient()
+
+    // Add two manual items rapidly in the same tick to verify distinct IDs & independent inputs
+    fireEvent.click(screen.getByRole('button', { name: /Add Custom/i }))
+    fireEvent.click(screen.getByRole('button', { name: /Add Custom/i }))
+
+    const descInputs = screen.getAllByPlaceholderText('Item description')
+    expect(descInputs).toHaveLength(2)
+
+    fireEvent.change(descInputs[0], { target: { value: 'Consultation Fee' } })
+    // Leave descInputs[1] blank and try submitting
+    fireEvent.click(screen.getByRole('button', { name: 'Create & Send Invoice' }))
+
+    expect(sent('POST')).toBeUndefined()
+    expect(descInputs[0]).toHaveAttribute('aria-invalid', 'false')
+    expect(descInputs[1]).toHaveAttribute('aria-invalid', 'true')
+    const errorMsgs = screen.getAllByText('All items must have a description')
+    expect(errorMsgs.length).toBeGreaterThanOrEqual(2) // banner + inline row alert
+
+    // Fix second item's description and submit
+    fireEvent.change(descInputs[1], { target: { value: '  X-Ray Film  ' } })
+    await waitFor(() => expect(descInputs[1]).toHaveAttribute('aria-invalid', 'false'))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Create & Send Invoice' }))
+    await waitFor(() => expect(sent('POST')).toBeTruthy())
+
+    expect(sent('POST').body.items).toEqual([
+      expect.objectContaining({ treatmentId: null, description: 'Consultation Fee' }),
+      expect.objectContaining({ treatmentId: null, description: 'X-Ray Film' }),
+    ])
   })
 })
 

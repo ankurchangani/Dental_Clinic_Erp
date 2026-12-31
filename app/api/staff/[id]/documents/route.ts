@@ -3,20 +3,18 @@ import { requireAuthAndRole } from '@/lib/api-helpers'
 import prisma from '@/lib/prisma'
 import path from 'path'
 import { randomUUID } from 'crypto'
-import { buildStorageKey, getStorage } from '@/lib/storage'
+import {
+  buildStorageKey,
+  getMaxFileSize,
+  getStorage,
+  matchesMagicBytes,
+  PATIENT_DOCUMENT_MIME_TYPES,
+  SUPABASE_BUCKETS,
+} from '@/lib/storage'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
 
-const ALLOWED_TYPES = [
-  'image/jpeg',
-  'image/png',
-  'image/gif',
-  'image/webp',
-  'application/pdf',
-  'application/msword',
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-]
-const MAX_SIZE = 10 * 1024 * 1024 // 10MB
+const ALLOWED_TYPES: readonly string[] = PATIENT_DOCUMENT_MIME_TYPES
 
 async function verifyStaff(id: string, hospitalId: string) {
   return prisma.staff.findFirst({ where: { id, hospitalId }, select: { id: true } })
@@ -92,9 +90,18 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         { status: 400 }
       )
     }
-    if (file.size > MAX_SIZE) {
+    if (file.size > getMaxFileSize()) {
       return NextResponse.json(
         { error: await translateError('File size exceeds 10MB limit') },
+        { status: 400 }
+      )
+    }
+
+    const bytes = await file.arrayBuffer()
+    const buffer = Buffer.from(bytes)
+    if (!matchesMagicBytes(buffer, file.type)) {
+      return NextResponse.json(
+        { error: await translateError('File content does not match the declared file type') },
         { status: 400 }
       )
     }
@@ -107,9 +114,15 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       .replace(/[^.a-z0-9]/g, '')
     const fileName = `${randomUUID()}${ext}`
     const key = buildStorageKey(hospitalId, 'staff', id, fileName)
+    const storage = getStorage()
+    const isSupabase = storage.name === 'supabase'
+    const bucket = SUPABASE_BUCKETS.PATIENT_DOCUMENTS
 
-    const bytes = await file.arrayBuffer()
-    await getStorage().put(key, Buffer.from(bytes), { contentType: file.type })
+    await storage.put(
+      key,
+      buffer,
+      isSupabase ? { contentType: file.type, bucket } : { contentType: file.type }
+    )
 
     // If the row write fails the bytes are already stored — drop them so a file
     // never survives with no row pointing at it.
@@ -123,6 +136,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
           originalName: file.name,
           fileType: file.type,
           fileSize: file.size,
+          ...(isSupabase ? { bucketName: bucket } : {}),
           filePath: key,
           documentType,
           description,
@@ -130,9 +144,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         },
       })
     } catch (err) {
-      await getStorage()
-        .delete(key)
-        .catch(() => {})
+      await (isSupabase ? storage.delete(key, { bucket }) : storage.delete(key)).catch(() => {})
       throw err
     }
 

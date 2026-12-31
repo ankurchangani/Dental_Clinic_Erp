@@ -611,5 +611,6 @@
   "Invalid update data": "Ungültige Aktualisierungsdaten",
   "Failed to update conversation": "Die Unterhaltung konnte nicht aktualisiert werden",
   "Failed to delete conversation": "Die Unterhaltung konnte nicht gelöscht werden",
-  "Please enter a valid email address": "Bitte geben Sie eine gültige E-Mail-Adresse ein"
+  "Please enter a valid email address": "Bitte geben Sie eine gültige E-Mail-Adresse ein",
+  "File content does not match the declared file type": "Der Dateiinhalt stimmt nicht mit dem angegebenen Dateityp überein"
 }

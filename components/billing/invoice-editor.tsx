@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useTranslations } from 'next-intl'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
@@ -45,6 +45,12 @@ import {
 import { useClinicFormatters } from '@/components/i18n/clinic-locale-provider'
 import { AnimatedNumber } from '@/components/ui/motion'
 import { Check, Loader2 } from 'lucide-react'
+import {
+  resolveTreatmentDescription,
+  validateInvoiceItems,
+  type InvoiceItemErrorCode,
+  type InvoiceItemField,
+} from '@/lib/invoice-validation'
 
 interface Patient {
   id: string
@@ -115,6 +121,16 @@ export function InvoiceEditor({ invoiceId }: { invoiceId?: string }) {
 
   // Invoice items
   const [items, setItems] = useState<InvoiceItem[]>([])
+  const [itemErrors, setItemErrors] = useState<
+    Record<string, Partial<Record<InvoiceItemField, InvoiceItemErrorCode>>>
+  >({})
+  const itemCounterRef = useRef(0)
+  const descriptionInputRefs = useRef<Record<string, HTMLInputElement | null>>({})
+
+  const nextItemId = () => {
+    itemCounterRef.current += 1
+    return `item-${itemCounterRef.current}`
+  }
 
   // Invoice settings
   const [discountType, setDiscountType] = useState<'PERCENTAGE' | 'FIXED'>('FIXED')
@@ -223,8 +239,8 @@ export function InvoiceEditor({ invoiceId }: { invoiceId?: string }) {
         setItems(
           invoice.items.map((item: any) => ({
             id: item.id,
-            treatmentId: item.treatmentId,
-            description: item.description,
+            treatmentId: item.treatmentId ?? null,
+            description: typeof item.description === 'string' ? item.description : '',
             quantity: Number(item.quantity),
             unitPrice: Number(item.unitPrice),
             taxable: item.taxable !== false,
@@ -265,38 +281,80 @@ export function InvoiceEditor({ invoiceId }: { invoiceId?: string }) {
     setPatientSearch('')
     setShowPatientDropdown(false)
     setItems([]) // Clear items when patient changes
+    setItemErrors({})
+    setError('')
   }
 
   const addTreatmentToInvoice = (treatment: UnbilledTreatment) => {
-    const newItem: InvoiceItem = {
-      id: `item-${Date.now()}`,
-      treatmentId: treatment.treatmentId,
-      description: treatment.description,
-      quantity: treatment.quantity,
-      unitPrice: treatment.unitPrice,
-      taxable: treatment.taxable,
-    }
-    setItems([...items, newItem])
+    const resolvedDescription = resolveTreatmentDescription(treatment)
+    setItems((prev) => {
+      if (prev.some((i) => i.treatmentId === treatment.treatmentId)) return prev
+      const newItem: InvoiceItem = {
+        id: nextItemId(),
+        treatmentId: treatment.treatmentId,
+        description: resolvedDescription,
+        quantity: Number(treatment.quantity) > 0 ? Number(treatment.quantity) : 1,
+        unitPrice: Number(treatment.unitPrice) >= 0 ? Number(treatment.unitPrice) : 0,
+        taxable: treatment.taxable !== false,
+      }
+      return [...prev, newItem]
+    })
+    setError('')
   }
 
   const addCustomItem = () => {
+    const newItemId = nextItemId()
     const newItem: InvoiceItem = {
-      id: `item-${Date.now()}`,
+      id: newItemId,
       treatmentId: null,
       description: '',
       quantity: 1,
       unitPrice: 0,
       taxable: true,
     }
-    setItems([...items, newItem])
+    setItems((prev) => [...prev, newItem])
+    setError('')
+    queueMicrotask(() => {
+      descriptionInputRefs.current[newItemId]?.focus()
+    })
   }
 
   const updateItem = (id: string, field: keyof InvoiceItem, value: any) => {
-    setItems(items.map((item) => (item.id === id ? { ...item, [field]: value } : item)))
+    setItems((prev) => prev.map((item) => (item.id === id ? { ...item, [field]: value } : item)))
+
+    if (field === 'description' || field === 'quantity' || field === 'unitPrice') {
+      const isFieldValid =
+        (field === 'description' && typeof value === 'string' && value.trim().length > 0) ||
+        (field === 'quantity' && Number(value) > 0) ||
+        (field === 'unitPrice' && Number(value) >= 0)
+
+      if (isFieldValid && itemErrors[id]?.[field]) {
+        const updatedRow = { ...itemErrors[id] }
+        delete updatedRow[field]
+        const nextErrors = { ...itemErrors }
+        if (Object.keys(updatedRow).length === 0) {
+          delete nextErrors[id]
+        } else {
+          nextErrors[id] = updatedRow
+        }
+        setItemErrors(nextErrors)
+        if (Object.keys(nextErrors).length === 0) {
+          setError('')
+        }
+      }
+    }
   }
 
   const removeItem = (id: string) => {
-    setItems(items.filter((item) => item.id !== id))
+    setItems((prev) => prev.filter((item) => item.id !== id))
+    if (itemErrors[id]) {
+      const nextErrors = { ...itemErrors }
+      delete nextErrors[id]
+      setItemErrors(nextErrors)
+      if (Object.keys(nextErrors).length === 0) {
+        setError('')
+      }
+    }
   }
 
   const handleSubmit = async (status: 'DRAFT' | 'PENDING') => {
@@ -310,38 +368,33 @@ export function InvoiceEditor({ invoiceId }: { invoiceId?: string }) {
       return
     }
 
-    // Validate items
-    for (const item of items) {
-      if (!item.description.trim()) {
-        setError(t('errDescription'))
-        return
+    // Validate items using shared schema/rules before submission
+    const validation = validateInvoiceItems(items)
+    if (!validation.valid) {
+      setItemErrors(validation.itemErrorsById)
+      const firstIssue = validation.errors[0]
+      setError(firstIssue ? t(firstIssue.code) : t('errDescription'))
+      const firstDescIssue = validation.errors.find((e) => e.field === 'description' && e.id)
+      if (firstDescIssue?.id) {
+        descriptionInputRefs.current[firstDescIssue.id]?.focus()
       }
-      if (item.quantity <= 0) {
-        setError(t('errQuantity'))
-        return
-      }
-      if (item.unitPrice < 0) {
-        setError(t('errUnitPrice'))
-        return
-      }
+      return
     }
+
+    setItemErrors({})
 
     try {
       setSubmitting(true)
       setError('')
+
+      const payloadItems = validation.items
 
       if (editing) {
         const response = await fetch(`/api/invoices/${invoiceId}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            items: items.map((item) => ({
-              treatmentId: item.treatmentId,
-              description: item.description,
-              quantity: item.quantity,
-              unitPrice: item.unitPrice,
-              taxable: item.taxable,
-            })),
+            items: payloadItems,
             discountType,
             discountValue,
             notes,
@@ -366,13 +419,7 @@ export function InvoiceEditor({ invoiceId }: { invoiceId?: string }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           patientId: selectedPatient.id,
-          items: items.map((item) => ({
-            treatmentId: item.treatmentId,
-            description: item.description,
-            quantity: item.quantity,
-            unitPrice: item.unitPrice,
-            taxable: item.taxable,
-          })),
+          items: payloadItems,
           discountType,
           discountValue,
           paymentTermDays,
@@ -475,6 +522,8 @@ export function InvoiceEditor({ invoiceId }: { invoiceId?: string }) {
                       onClick={() => {
                         setSelectedPatient(null)
                         setItems([])
+                        setItemErrors({})
+                        setError('')
                       }}
                     >
                       {t('change')}
@@ -603,54 +652,94 @@ export function InvoiceEditor({ invoiceId }: { invoiceId?: string }) {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {items.map((item) => (
-                      <TableRow key={item.id} className="animate-fade-up">
-                        <TableCell>
-                          <Input
-                            value={item.description}
-                            onChange={(e) => updateItem(item.id, 'description', e.target.value)}
-                            placeholder={t('itemDescPlaceholder')}
-                          />
-                        </TableCell>
-                        <TableCell className="text-center">
-                          <Input
-                            type="number"
-                            min="1"
-                            value={item.quantity}
-                            onChange={(e) =>
-                              updateItem(item.id, 'quantity', parseInt(e.target.value) || 1)
-                            }
-                            className="w-20 text-center"
-                          />
-                        </TableCell>
-                        <TableCell className="text-right">
-                          <Input
-                            type="number"
-                            min="0"
-                            step="0.01"
-                            value={item.unitPrice}
-                            onChange={(e) =>
-                              updateItem(item.id, 'unitPrice', parseFloat(e.target.value) || 0)
-                            }
-                            className="w-28 text-right"
-                          />
-                        </TableCell>
-                        <TableCell className="text-right font-medium">
-                          {formatCurrency(item.quantity * item.unitPrice)}
-                        </TableCell>
-                        <TableCell className="text-center">
-                          <Checkbox
-                            checked={item.taxable}
-                            onCheckedChange={(checked) => updateItem(item.id, 'taxable', checked)}
-                          />
-                        </TableCell>
-                        <TableCell>
-                          <Button variant="ghost" size="icon" onClick={() => removeItem(item.id)}>
-                            <Trash2 className="h-4 w-4 text-red-500" />
-                          </Button>
-                        </TableCell>
-                      </TableRow>
-                    ))}
+                    {items.map((item) => {
+                      const rowError = itemErrors[item.id]
+                      return (
+                        <TableRow key={item.id} className="animate-fade-up">
+                          <TableCell className="align-top">
+                            <Input
+                              ref={(el) => {
+                                descriptionInputRefs.current[item.id] = el
+                              }}
+                              value={item.description}
+                              onChange={(e) => updateItem(item.id, 'description', e.target.value)}
+                              placeholder={t('itemDescPlaceholder')}
+                              aria-label={t('cols.description')}
+                              aria-invalid={Boolean(rowError?.description)}
+                              aria-describedby={
+                                rowError?.description ? `item-desc-error-${item.id}` : undefined
+                              }
+                              className={
+                                rowError?.description
+                                  ? 'border-red-500 focus-visible:ring-red-500'
+                                  : undefined
+                              }
+                            />
+                            {rowError?.description && (
+                              <p
+                                id={`item-desc-error-${item.id}`}
+                                role="alert"
+                                className="mt-1 flex items-center gap-1 text-xs text-red-600"
+                              >
+                                <AlertCircle className="h-3 w-3 shrink-0" />
+                                <span>{t(rowError.description)}</span>
+                              </p>
+                            )}
+                          </TableCell>
+                          <TableCell className="text-center align-top">
+                            <Input
+                              type="number"
+                              min="1"
+                              value={item.quantity}
+                              onChange={(e) =>
+                                updateItem(item.id, 'quantity', parseInt(e.target.value) || 1)
+                              }
+                              aria-label={t('cols.qty')}
+                              aria-invalid={Boolean(rowError?.quantity)}
+                              className={`w-20 text-center${rowError?.quantity ? ' border-red-500 focus-visible:ring-red-500' : ''}`}
+                            />
+                            {rowError?.quantity && (
+                              <p role="alert" className="mt-1 text-xs text-red-600">
+                                {t(rowError.quantity)}
+                              </p>
+                            )}
+                          </TableCell>
+                          <TableCell className="text-right align-top">
+                            <Input
+                              type="number"
+                              min="0"
+                              step="0.01"
+                              value={item.unitPrice}
+                              onChange={(e) =>
+                                updateItem(item.id, 'unitPrice', parseFloat(e.target.value) || 0)
+                              }
+                              aria-label={t('cols.unitPrice')}
+                              aria-invalid={Boolean(rowError?.unitPrice)}
+                              className={`w-28 text-right${rowError?.unitPrice ? ' border-red-500 focus-visible:ring-red-500' : ''}`}
+                            />
+                            {rowError?.unitPrice && (
+                              <p role="alert" className="mt-1 text-xs text-red-600">
+                                {t(rowError.unitPrice)}
+                              </p>
+                            )}
+                          </TableCell>
+                          <TableCell className="text-right font-medium align-top">
+                            {formatCurrency(item.quantity * item.unitPrice)}
+                          </TableCell>
+                          <TableCell className="text-center align-top">
+                            <Checkbox
+                              checked={item.taxable}
+                              onCheckedChange={(checked) => updateItem(item.id, 'taxable', checked)}
+                            />
+                          </TableCell>
+                          <TableCell className="align-top">
+                            <Button variant="ghost" size="icon" onClick={() => removeItem(item.id)}>
+                              <Trash2 className="h-4 w-4 text-red-500" />
+                            </Button>
+                          </TableCell>
+                        </TableRow>
+                      )
+                    })}
                   </TableBody>
                 </Table>
               )}

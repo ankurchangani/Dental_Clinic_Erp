@@ -150,41 +150,6 @@ export default function SettingsPage() {
           </CardContent>
         </Card>
       </div>
-
-      {/* Quick Info */}
-      <div className="mt-8 grid grid-cols-1 md:grid-cols-2 gap-6">
-        <Card>
-          <CardHeader>
-            <CardTitle>{t('systemInformation')}</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2 text-sm">
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">{t('version')}</span>
-              <span className="font-medium">1.0.0</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">{t('database')}</span>
-              <span className="font-medium">PostgreSQL (Supabase)</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">{t('environment')}</span>
-              <span className="font-medium">{t('environmentProduction')}</span>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>{t('quickTips')}</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2 text-sm text-muted-foreground">
-            <p>• {t('tip1')}</p>
-            <p>• {t('tip2')}</p>
-            <p>• {t('tip3')}</p>
-            <p>• {t('tip4')}</p>
-          </CardContent>
-        </Card>
-      </div>
     </div>
   )
 }

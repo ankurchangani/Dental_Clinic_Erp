@@ -680,7 +680,15 @@
       "tryAgain": "Try Again",
       "errFailed": "Payment failed. Please try again.",
       "errGeneric": "Payment failed",
-      "errVerify": "Payment verification failed"
+      "errVerify": "Payment verification failed",
+      "demoBadge": "Demo-Zahlungsgateway",
+      "demoTestMode": "Simulierter Modus",
+      "demoSelectMethod": "Demo-Zahlungsmethode wählen",
+      "demoMethodUpi": "UPI (Demo)",
+      "demoMethodCard": "Karte (Demo)",
+      "demoMethodBank": "Online-Banking",
+      "demoCompletePay": "Demo-Zahlung abschließen",
+      "demoCancel": "Abbrechen"
     },
     "gateway": {
       "title": "Payment Gateway",
@@ -723,7 +731,9 @@
       "errorTitle": "Error",
       "successTitle": "Success",
       "saved": "Payment gateway settings saved",
-      "saveError": "Failed to save settings"
+      "saveError": "Failed to save settings",
+      "demoFallbackTitle": "Integriertes Demo-Gateway aktiv",
+      "demoFallbackDesc": "Es ist noch kein Live-Zahlungsanbieter aktiviert. Bei Klick auf Online bezahlen öffnet sich ein simulierter Demo-Checkout, um Online-Zahlungen sofort zu testen und Rechnungen auszugleichen."
     },
     "invoices": {
       "title": "Rechnungen",
@@ -2342,7 +2352,13 @@
     "successBody": "{amount} has been received for invoice {invoiceNo}. Thank you!",
     "failedTitle": "Payment Failed",
     "tryAgain": "Try Again",
-    "securedBy": "Secure payment powered by your clinic's payment gateway"
+    "securedBy": "Secure payment powered by your clinic's payment gateway",
+    "demoBadge": "Demo-Zahlungsgateway",
+    "demoTestMode": "Simulierter Modus",
+    "demoMethodUpi": "UPI (Demo)",
+    "demoMethodCard": "Karte (Demo)",
+    "demoMethodBank": "Online-Banking",
+    "demoCompletePay": "Demo-Zahlung abschließen"
   },
   "portal": {
     "dashboard": {
@@ -2613,17 +2629,7 @@
       "appearanceDesc": "Choose how the application looks for you",
       "light": "Light",
       "dark": "Dark",
-      "system": "System",
-      "systemInformation": "System Information",
-      "version": "Version:",
-      "database": "Database:",
-      "environment": "Environment:",
-      "environmentProduction": "Production",
-      "quickTips": "Quick Tips",
-      "tip1": "Regular backups are crucial for data safety",
-      "tip2": "Review audit logs periodically for security",
-      "tip3": "Keep clinic information updated",
-      "tip4": "Configure SMS/Email for automated reminders"
+      "system": "System"
     },
     "profile": {
       "title": "My Profile",
@@ -5489,12 +5495,12 @@
     "justNow": "Just now",
     "minutesAgo": "{m}m ago",
     "hoursAgo": "{h}h ago",
-    "apiTitle": "Device Integration API",
-    "apiIntro": "Connected devices can push data using these endpoints:",
-    "apiRegister": "Register new device",
-    "apiPush": "Push sensor readings",
-    "apiStatus": "Get device statuses",
-    "payloadExample": "Payload example for",
+    "apiTitle": "Geräte-Integrations-API",
+    "apiIntro": "Verbundene Geräte können Daten über diese Endpunkte senden:",
+    "apiRegister": "Neues Gerät registrieren",
+    "apiPush": "Sensordaten senden",
+    "apiStatus": "Gerätestatus abrufen",
+    "payloadExample": "Payload-Beispiel für",
     "type": {
       "DENTAL_CHAIR": "Dental Chair",
       "PULSE_OXIMETER": "Pulse Oximeter",

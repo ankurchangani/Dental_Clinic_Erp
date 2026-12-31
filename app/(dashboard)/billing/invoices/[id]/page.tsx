@@ -166,6 +166,7 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
 
   // Payment dialog state
   const [paymentDialogOpen, setPaymentDialogOpen] = useState(showPaymentDialog)
+  const [paymentDialogError, setPaymentDialogError] = useState('')
   const [paymentSubmitting, setPaymentSubmitting] = useState(false)
   const [paymentAmount, setPaymentAmount] = useState('')
   const [paymentMethod, setPaymentMethod] = useState('')
@@ -200,16 +201,17 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
 
   const handleRecordPayment = async () => {
     if (!paymentAmount || Number(paymentAmount) <= 0) {
-      setError(t('errAmount'))
+      setPaymentDialogError(t('errAmount'))
       return
     }
     if (!paymentMethod) {
-      setError(t('errMethod'))
+      setPaymentDialogError(t('errMethod'))
       return
     }
 
     try {
       setPaymentSubmitting(true)
+      setPaymentDialogError('')
       setError('')
 
       const response = await fetch(`/api/invoices/${id}/payments`, {
@@ -230,6 +232,7 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
       }
 
       setPaymentDialogOpen(false)
+      setPaymentDialogError('')
       toast({
         variant: 'success',
         title: t('recordPayment'),
@@ -243,7 +246,7 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
       setTransactionId('')
       setPaymentNotes('')
     } catch (error: any) {
-      setError(error.message)
+      setPaymentDialogError(error.message)
     } finally {
       setPaymentSubmitting(false)
     }
@@ -387,7 +390,15 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
                 patientName={`${invoice.patient.firstName} ${invoice.patient.lastName}`}
                 onSuccess={fetchInvoice}
               />
-              <Button onClick={() => setPaymentDialogOpen(true)}>
+              <Button
+                onClick={() => {
+                  setPaymentDialogError('')
+                  if (!paymentAmount && invoice) {
+                    setPaymentAmount(String(Number(invoice.balanceAmount)))
+                  }
+                  setPaymentDialogOpen(true)
+                }}
+              >
                 <CreditCard className="h-4 w-4 mr-2" />
                 {t('recordPayment')}
               </Button>
@@ -788,7 +799,13 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
       </div>
 
       {/* Payment Dialog */}
-      <Dialog open={paymentDialogOpen} onOpenChange={setPaymentDialogOpen}>
+      <Dialog
+        open={paymentDialogOpen}
+        onOpenChange={(open) => {
+          setPaymentDialogOpen(open)
+          if (!open) setPaymentDialogError('')
+        }}
+      >
         <DialogContent className="sm:max-w-[425px]">
           <DialogHeader>
             <DialogTitle>{t('recordPayment')}</DialogTitle>
@@ -796,6 +813,12 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
               {t('recordPaymentDesc', { invoiceNo: invoice.invoiceNo })}
             </DialogDescription>
           </DialogHeader>
+          {paymentDialogError && (
+            <div className="bg-red-50 border border-red-200 text-red-700 px-3 py-2 rounded-md text-sm flex items-center gap-2">
+              <AlertCircle className="h-4 w-4 shrink-0" />
+              <span>{paymentDialogError}</span>
+            </div>
+          )}
           <div className="grid gap-4 py-4">
             <div className="space-y-2">
               <Label>{t('amount')}</Label>
@@ -823,6 +846,7 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
                   <SelectItem value="CASH">{tMethods('CASH')}</SelectItem>
                   <SelectItem value="CARD">{tMethods('CARD')}</SelectItem>
                   <SelectItem value="UPI">{tMethods('UPI')}</SelectItem>
+                  <SelectItem value="ONLINE">{tMethods('ONLINE')}</SelectItem>
                   <SelectItem value="BANK_TRANSFER">{tMethods('BANK_TRANSFER')}</SelectItem>
                   <SelectItem value="CHEQUE">{tMethods('CHEQUE')}</SelectItem>
                 </SelectContent>

@@ -680,7 +680,15 @@
       "tryAgain": "Try Again",
       "errFailed": "Payment failed. Please try again.",
       "errGeneric": "Payment failed",
-      "errVerify": "Payment verification failed"
+      "errVerify": "Payment verification failed",
+      "demoBadge": "Demo Payment Gateway",
+      "demoTestMode": "Simulated Mode",
+      "demoSelectMethod": "Choose a demo payment method",
+      "demoMethodUpi": "UPI (Demo)",
+      "demoMethodCard": "Card (Demo)",
+      "demoMethodBank": "Netbanking",
+      "demoCompletePay": "Complete Demo Payment",
+      "demoCancel": "Cancel"
     },
     "gateway": {
       "title": "Payment Gateway",
@@ -723,7 +731,9 @@
       "errorTitle": "Error",
       "successTitle": "Success",
       "saved": "Payment gateway settings saved",
-      "saveError": "Failed to save settings"
+      "saveError": "Failed to save settings",
+      "demoFallbackTitle": "Built-in Demo Gateway Active",
+      "demoFallbackDesc": "No live merchant gateway is enabled yet. Clicking Pay Online opens a simulated demo checkout popup so you can test online payments and settle invoices immediately."
     },
     "invoices": {
       "title": "Invoices",
@@ -2342,7 +2352,13 @@
     "successBody": "{amount} has been received for invoice {invoiceNo}. Thank you!",
     "failedTitle": "Payment Failed",
     "tryAgain": "Try Again",
-    "securedBy": "Secure payment powered by your clinic's payment gateway"
+    "securedBy": "Secure payment powered by your clinic's payment gateway",
+    "demoBadge": "Demo Payment Gateway",
+    "demoTestMode": "Simulated Mode",
+    "demoMethodUpi": "UPI (Demo)",
+    "demoMethodCard": "Card (Demo)",
+    "demoMethodBank": "Netbanking",
+    "demoCompletePay": "Complete Demo Payment"
   },
   "portal": {
     "dashboard": {
@@ -2613,17 +2629,7 @@
       "appearanceDesc": "Choose how the application looks for you",
       "light": "Light",
       "dark": "Dark",
-      "system": "System",
-      "systemInformation": "System Information",
-      "version": "Version:",
-      "database": "Database:",
-      "environment": "Environment:",
-      "environmentProduction": "Production",
-      "quickTips": "Quick Tips",
-      "tip1": "Regular backups are crucial for data safety",
-      "tip2": "Review audit logs periodically for security",
-      "tip3": "Keep clinic information updated",
-      "tip4": "Configure SMS/Email for automated reminders"
+      "system": "System"
     },
     "profile": {
       "title": "My Profile",

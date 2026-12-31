@@ -3,6 +3,7 @@ import { decrypt } from '@/lib/encryption'
 import { RazorpayGateway } from './razorpay'
 import { PhonePeGateway } from './phonepe'
 import { PaytmGateway } from './paytm'
+import { DemoPaymentGateway } from './demo'
 import type { PaymentGateway, GatewayCredentials } from './types'
 
 export type { PaymentGateway, GatewayCredentials }
@@ -26,7 +27,16 @@ export async function getGateway(hospitalId: string): Promise<{
   })
 
   if (!config || !config.isEnabled) {
-    return null
+    if (process.env.ALLOW_DEMO_PAYMENT_GATEWAY === 'false') {
+      return null
+    }
+    return {
+      gateway: new DemoPaymentGateway(),
+      credentials: {
+        provider: 'DEMO',
+        isLiveMode: false,
+      },
+    }
   }
 
   const credentials: GatewayCredentials = {

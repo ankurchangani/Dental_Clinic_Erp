@@ -6,6 +6,7 @@ import { DiscountType, InvoiceStatus, Prisma } from '@/lib/generated/prisma/clie
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
 import { protectRoute } from '@/lib/security/arcjet'
+import { validateInvoiceItems } from '@/lib/invoice-validation'
 
 // GET - List invoices with filters
 export async function GET(request: NextRequest) {
@@ -215,9 +216,24 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    if (!items || items.length === 0) {
+    if (!Array.isArray(items) || items.length === 0) {
       return NextResponse.json(
         { error: await translateError('At least one item is required') },
+        { status: 400 }
+      )
+    }
+
+    // Validate items before querying or persisting
+    const itemValidation = validateInvoiceItems(items)
+    if (!itemValidation.valid) {
+      const hasMissingDescription = itemValidation.errors.some((e) => e.field === 'description')
+      return NextResponse.json(
+        {
+          error: hasMissingDescription
+            ? 'Invalid item data: All items must have a description'
+            : 'Invalid item data. Description, quantity (>0), and unit price (>=0) are required',
+          itemErrors: itemValidation.errors,
+        },
         { status: 400 }
       )
     }
@@ -240,25 +256,14 @@ export async function POST(request: NextRequest) {
       select: { country: true, state: true },
     })
 
-    // Validate items
-    for (const item of items) {
-      if (!item.description || item.quantity <= 0 || item.unitPrice < 0) {
-        return NextResponse.json(
-          {
-            error:
-              'Invalid item data. Description, quantity (>0), and unit price (>=0) are required',
-          },
-          { status: 400 }
-        )
-      }
-    }
+    const normalizedItems = itemValidation.items
 
     // Calculate totals
     const calculatedTotals = calculateInvoiceTotals(
-      items.map((item: any) => ({
+      normalizedItems.map((item) => ({
         quantity: item.quantity,
         unitPrice: item.unitPrice,
-        taxable: item.taxable !== false,
+        taxable: item.taxable,
       })),
       discountType as DiscountType,
       discountValue,
@@ -309,13 +314,13 @@ export async function POST(request: NextRequest) {
         notes,
         termsAndConditions,
         items: {
-          create: items.map((item: any) => ({
-            treatmentId: item.treatmentId || null,
+          create: normalizedItems.map((item) => ({
+            treatmentId: item.treatmentId,
             description: item.description,
             quantity: item.quantity,
             unitPrice: item.unitPrice,
             amount: item.quantity * item.unitPrice,
-            taxable: item.taxable !== false,
+            taxable: item.taxable,
           })),
         },
       },

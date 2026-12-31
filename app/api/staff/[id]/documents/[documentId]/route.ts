@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireAuthAndRole } from '@/lib/api-helpers'
 import prisma from '@/lib/prisma'
-import { getStorage, toStorageKey } from '@/lib/storage'
+import { getStorage, SUPABASE_BUCKETS, toStorageKey } from '@/lib/storage'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
 
@@ -34,9 +34,14 @@ export async function DELETE(
 
     // Remove the stored bytes first (idempotent), then the row. A failed storage
     // delete should not leave a dangling row the user can no longer act on.
-    await getStorage()
-      .delete(toStorageKey(document.filePath))
-      .catch(() => {})
+    const storage = getStorage()
+    await (
+      storage.name === 'supabase'
+        ? storage.delete(toStorageKey(document.filePath), {
+            bucket: document.bucketName || SUPABASE_BUCKETS.PATIENT_DOCUMENTS,
+          })
+        : storage.delete(toStorageKey(document.filePath))
+    ).catch(() => {})
     await prisma.staffDocument.delete({ where: { id: documentId } })
 
     return NextResponse.json({ success: true })

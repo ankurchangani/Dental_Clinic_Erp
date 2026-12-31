@@ -233,6 +233,66 @@ describe('PaymentCheckout', () => {
       // Restore
       ;(window as any).location = { href: originalHref }
     })
+
+    it('opens demo checkout popup and completes online payment when provider is demo', async () => {
+      fetchMock
+        .mockResolvedValueOnce({
+          ok: true,
+          json: async () => ({
+            checkout: {
+              provider: 'demo',
+              orderId: 'demo_order_123',
+              amount: 500000,
+              demoSignature: 'sig_demo_123',
+            },
+            order: { orderId: 'demo_order_123', amount: 5000, provider: 'demo' },
+            hospital: { name: 'Test Clinic' },
+            patient: { name: 'John Doe', email: 'john@test.com', phone: '9999999999' },
+          }),
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          json: async () => ({
+            success: true,
+            payment: {
+              id: 'pay-1',
+              paymentNo: 'PAY00001',
+              amount: 5000,
+              transactionId: 'demo_pay_123',
+              status: 'COMPLETED',
+            },
+          }),
+        })
+
+      render(<PaymentCheckout {...defaultProps} open={true} />)
+      const payButtons = screen.getAllByText(/Pay/)
+      fireEvent.click(payButtons[payButtons.length - 1])
+
+      expect(await screen.findByText('Demo Payment Gateway')).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: 'Card (Demo)' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Complete Demo Payment' }))
+
+      await waitFor(() => {
+        expect(fetchMock).toHaveBeenCalledWith(
+          '/api/payments/verify',
+          expect.objectContaining({
+            method: 'POST',
+          })
+        )
+      })
+      const verifyCall = fetchMock.mock.calls.find(([u]) => u === '/api/payments/verify')
+      const verifyBody = JSON.parse(verifyCall![1].body)
+      expect(verifyBody).toEqual(
+        expect.objectContaining({
+          invoiceId: 'inv-001',
+          orderId: 'demo_order_123',
+          signature: 'sig_demo_123',
+          demoAmount: '500000',
+          demoMethod: 'card',
+        })
+      )
+      expect(await screen.findByText('Payment Successful')).toBeInTheDocument()
+    })
   })
 
   describe('Controlled open state', () => {

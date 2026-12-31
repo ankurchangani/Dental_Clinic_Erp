@@ -1,4 +1,4 @@
-import { mkdir, readFile, unlink, writeFile, access } from 'fs/promises'
+import { mkdir, readFile, stat, unlink, writeFile, access } from 'fs/promises'
 import path from 'path'
 
 import { contentTypeFor, InvalidStorageKeyError, toStorageKey } from './keys'
@@ -6,6 +6,7 @@ import {
   StorageNotFoundError,
   type PutOptions,
   type StorageDriver,
+  type StorageMetadata,
   type StoredObject,
 } from './types'
 
@@ -95,6 +96,21 @@ export class LocalStorageDriver implements StorageDriver {
       return true
     } catch {
       return false
+    }
+  }
+
+  async getMetadata(key: string): Promise<StorageMetadata> {
+    const full = this.resolvePath(key)
+    try {
+      const info = await stat(full)
+      return {
+        contentType: contentTypeFor(key),
+        size: info.size,
+        lastModified: info.mtime.toISOString(),
+      }
+    } catch (err) {
+      if (isNotFound(err)) throw new StorageNotFoundError(key)
+      throw err
     }
   }
 

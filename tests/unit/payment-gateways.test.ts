@@ -3,6 +3,7 @@ import { createHmac, createHash } from 'crypto'
 import { RazorpayGateway } from '@/lib/payment-gateways/razorpay'
 import { PhonePeGateway } from '@/lib/payment-gateways/phonepe'
 import { PaytmGateway } from '@/lib/payment-gateways/paytm'
+import { DemoPaymentGateway } from '@/lib/payment-gateways/demo'
 import { signaturesMatch } from '@/lib/payment-gateways/signature'
 import type {
   CreateOrderParams,
@@ -776,5 +777,46 @@ describe('Gateway Types', () => {
       expect(typeof (phonepe as any)[method]).toBe('function')
       expect(typeof (paytm as any)[method]).toBe('function')
     }
+  })
+})
+
+describe('DemoPaymentGateway', () => {
+  it('creates an order and verifies matching signed demo checkout payload', async () => {
+    const demo = new DemoPaymentGateway()
+    const order = await demo.createOrder(ORDER_PARAMS)
+    expect(order.provider).toBe('demo')
+    expect(order.amount).toBe(150000)
+
+    const checkout = demo.getCheckoutConfig(order, { provider: 'DEMO', isLiveMode: false })
+    expect(checkout.provider).toBe('demo')
+    expect(checkout.demoSignature).toBeTruthy()
+
+    const verified = await demo.verifyPayment({
+      orderId: order.orderId,
+      paymentId: 'demo_pay_test_1',
+      signature: String(checkout.demoSignature),
+      demoAmount: order.amount,
+      demoMethod: 'upi',
+    })
+    expect(verified).toEqual({
+      verified: true,
+      transactionId: 'demo_pay_test_1',
+      status: 'COMPLETED',
+      amount: 1500,
+      method: 'upi',
+    })
+  })
+
+  it('rejects tampered or missing signature during verification', async () => {
+    const demo = new DemoPaymentGateway()
+    const order = await demo.createOrder(ORDER_PARAMS)
+    const verified = await demo.verifyPayment({
+      orderId: order.orderId,
+      paymentId: 'demo_pay_test_2',
+      signature: 'bad_signature',
+      demoAmount: order.amount,
+    })
+    expect(verified.verified).toBe(false)
+    expect(verified.status).toBe('FAILED')
   })
 })

@@ -299,6 +299,7 @@ export default function PaymentsPage() {
                   <SelectItem value="CASH">{tMethods('CASH')}</SelectItem>
                   <SelectItem value="CARD">{tMethods('CARD')}</SelectItem>
                   <SelectItem value="UPI">{tMethods('UPI')}</SelectItem>
+                  <SelectItem value="ONLINE">{tMethods('ONLINE')}</SelectItem>
                   <SelectItem value="BANK_TRANSFER">{tMethods('BANK_TRANSFER')}</SelectItem>
                   <SelectItem value="CHEQUE">{tMethods('CHEQUE')}</SelectItem>
                   <SelectItem value="INSURANCE">{tMethods('INSURANCE')}</SelectItem>

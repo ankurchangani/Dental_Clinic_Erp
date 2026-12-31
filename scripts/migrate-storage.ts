@@ -1,49 +1,83 @@
 /**
- * Copy an existing local `uploads` tree into S3-compatible object storage.
+ * Migrate existing local `uploads` files into Supabase Storage (or S3-compatible
+ * object storage) safely and idempotently.
  *
  *   npm run storage:migrate -- --dry-run
  *   npm run storage:migrate
+ *   npm run storage:migrate -- --target=s3 --dry-run
  *
- * Reads the same `S3_*` variables the application does, so if the app can talk
- * to the bucket then so can this. `STORAGE_DRIVER` is deliberately ignored:
- * the source is always local disk and the target is always S3, which means the
- * script does the same thing whether it is run before or after the switch.
- *
- * It never deletes anything from the source. That makes it safe to re-run, and
- * it makes rollback a matter of unsetting `STORAGE_DRIVER` rather than a
- * restore from backup. Removing the local tree is a separate, manual decision
- * to be taken once the bucket has been verified — see docs/STORAGE.md.
+ * Never deletes or modifies original local files. Updates existing Prisma
+ * Document / StaffDocument metadata (`bucketName` and canonical `filePath`) only
+ * after an upload has succeeded and been verified.
  */
 
+import 'dotenv/config'
 import { readdir, readFile, stat } from 'fs/promises'
 import path from 'path'
 
-import { createStorage } from '../lib/storage'
-import { InvalidStorageKeyError, toStorageKey } from '../lib/storage/keys'
-import type { StorageDriver } from '../lib/storage/types'
+import {
+  contentTypeFor,
+  createStorage,
+  getMaxFileSize,
+  InvalidStorageKeyError,
+  matchesMagicBytes,
+  resolveBucketForDocumentType,
+  resolveBucketForKey,
+  SUPABASE_BUCKETS,
+  toStorageKey,
+  type SupabaseBucket,
+  type StorageDriver,
+} from '../lib/storage'
 
 interface Options {
   dryRun: boolean
   overwrite: boolean
+  targetKind: 'supabase' | 's3'
   root: string
 }
 
+interface DiscoveredFile {
+  relative: string
+  absolute: string
+  key: string
+  bucket: SupabaseBucket
+  size: number
+  contentType: string
+  ambiguousReason?: string
+  invalidReason?: string
+  documentId?: string
+  staffDocumentId?: string
+}
+
 function parseArgs(argv: string[]): Options {
+  const targetArg = argv
+    .find((a) => a.startsWith('--target='))
+    ?.split('=')[1]
+    ?.toLowerCase()
+  const inferredTarget =
+    targetArg === 's3'
+      ? 's3'
+      : targetArg === 'supabase'
+        ? 'supabase'
+        : process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY
+          ? 'supabase'
+          : 's3'
+
   return {
     dryRun: argv.includes('--dry-run'),
-    // Off by default: a re-run after a partial failure should resume, not
-    // re-upload gigabytes of X-rays that already arrived intact.
     overwrite: argv.includes('--overwrite'),
+    targetKind: inferredTarget,
     root: path.resolve(process.cwd(), process.env.UPLOAD_DIR?.trim() || 'uploads'),
   }
 }
 
-/** Every file under `dir`, as paths relative to it, using `/` separators. */
+/** Walk `dir`, returning relative POSIX paths. Ignores `.gitkeep` and symlinks. */
 async function walk(dir: string, prefix = ''): Promise<string[]> {
   const entries = await readdir(dir, { withFileTypes: true })
   const files: string[] = []
 
   for (const entry of entries) {
+    if (entry.name === '.gitkeep') continue
     const relative = prefix ? `${prefix}/${entry.name}` : entry.name
 
     if (entry.isDirectory()) {
@@ -51,9 +85,6 @@ async function walk(dir: string, prefix = ''): Promise<string[]> {
     } else if (entry.isFile()) {
       files.push(relative)
     }
-    // Symlinks and sockets are skipped deliberately. Following a symlink here
-    // would copy something from outside the uploads tree into a bucket that
-    // the whole application can read.
   }
 
   return files
@@ -70,123 +101,279 @@ function humanBytes(bytes: number): string {
   return `${value.toFixed(unit === 0 ? 0 : 1)} ${units[unit]}`
 }
 
+async function resolveDatabaseMetadata() {
+  if (!process.env.DATABASE_URL) return null
+  try {
+    const { prisma } = await import('../lib/prisma')
+    const [documents, staffDocuments] = await Promise.all([
+      prisma.document.findMany({
+        select: { id: true, filePath: true, documentType: true, bucketName: true },
+      }),
+      prisma.staffDocument.findMany({
+        select: { id: true, filePath: true, bucketName: true },
+      }),
+    ])
+    const docByKey = new Map<string, (typeof documents)[number]>()
+    for (const d of documents) {
+      try {
+        docByKey.set(toStorageKey(d.filePath), d)
+      } catch {
+        // Ignore corrupt legacy paths in index map
+      }
+    }
+    const staffByKey = new Map<string, (typeof staffDocuments)[number]>()
+    for (const s of staffDocuments) {
+      try {
+        staffByKey.set(toStorageKey(s.filePath), s)
+      } catch {
+        // Ignore corrupt legacy paths
+      }
+    }
+    return { prisma, docByKey, staffByKey }
+  } catch (err) {
+    console.warn(`DB metadata lookup skipped: ${(err as Error).message}`)
+    return null
+  }
+}
+
+function inferBucketWithConfidence(
+  key: string,
+  docRecord?: { id: string; documentType: string; bucketName: string | null }
+): { bucket: SupabaseBucket; ambiguousReason?: string } {
+  if (docRecord?.bucketName) {
+    return { bucket: docRecord.bucketName as SupabaseBucket }
+  }
+  if (docRecord?.documentType) {
+    return { bucket: resolveBucketForDocumentType(docRecord.documentType) }
+  }
+
+  const parts = key.split('/')
+  if (parts.length < 2) {
+    return {
+      bucket: SUPABASE_BUCKETS.PATIENT_DOCUMENTS,
+      ambiguousReason: 'Path lacks clinic/category structure; manual mapping required',
+    }
+  }
+
+  // Known canonical folders: patients/*/triage, documents/*, xrays/*, prescriptions/*, invoices/*, staff/*, imports/*, logo.*
+  const second = parts[1].toLowerCase()
+  if (
+    second === 'documents' ||
+    second === 'patients' ||
+    second === 'xrays' ||
+    second === 'scans' ||
+    second === 'prescriptions' ||
+    second === 'invoices' ||
+    second === 'staff' ||
+    second === 'imports' ||
+    second.startsWith('logo.')
+  ) {
+    return { bucket: resolveBucketForKey(key) }
+  }
+
+  return {
+    bucket: resolveBucketForKey(key),
+    ambiguousReason: `Unrecognized folder segment "${parts[1]}"; confirm target bucket before migrating`,
+  }
+}
+
 async function main() {
   const options = parseArgs(process.argv.slice(2))
 
   let target: StorageDriver
   try {
-    target = createStorage({ ...process.env, STORAGE_DRIVER: 's3' })
+    target = createStorage({ ...process.env, STORAGE_DRIVER: options.targetKind })
   } catch (err) {
-    console.error(`Cannot build the S3 driver: ${(err as Error).message}`)
-    console.error('Set S3_BUCKET, S3_ENDPOINT, S3_ACCESS_KEY and S3_SECRET_KEY first.')
+    console.error(`Cannot initialize ${options.targetKind} driver: ${(err as Error).message}`)
     process.exit(1)
   }
 
   console.log(`Source : ${options.root}`)
-  console.log(`Target : ${process.env.S3_BUCKET} at ${process.env.S3_ENDPOINT || 'AWS S3'}`)
-  console.log(options.dryRun ? 'Mode   : dry run, nothing will be written\n' : '')
+  console.log(
+    `Target : ${options.targetKind === 'supabase' ? `Supabase Storage (${process.env.NEXT_PUBLIC_SUPABASE_URL})` : `S3 (${process.env.S3_BUCKET})`}`
+  )
+  console.log(
+    `Mode   : ${options.dryRun ? 'DRY RUN (read-only)' : 'LIVE MIGRATION (non-destructive)'}\n`
+  )
 
-  let files: string[]
+  let rawFiles: string[]
   try {
-    files = await walk(options.root)
+    rawFiles = await walk(options.root)
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
-      console.log('No uploads directory — nothing to migrate.')
+      console.log('No uploads directory found — 0 local files to migrate.')
       return
     }
     throw err
   }
 
-  if (files.length === 0) {
-    console.log('Uploads directory is empty — nothing to migrate.')
+  if (rawFiles.length === 0) {
+    console.log('Uploads directory is empty (0 files discovered) — nothing to migrate.')
+    return
+  }
+
+  const db = await resolveDatabaseMetadata()
+  const maxBytes = getMaxFileSize()
+
+  const discovered: DiscoveredFile[] = []
+  const invalidFiles: Array<{ path: string; reason: string }> = []
+  const categoryTotals: Record<string, number> = {}
+  let totalBytes = 0
+
+  for (const relative of rawFiles) {
+    const absolute = path.join(options.root, ...relative.split('/'))
+    const fileStat = await stat(absolute)
+    totalBytes += fileStat.size
+
+    let key: string
+    try {
+      key = toStorageKey(relative)
+    } catch (err) {
+      if (err instanceof InvalidStorageKeyError) {
+        invalidFiles.push({ path: relative, reason: err.message })
+        continue
+      }
+      throw err
+    }
+
+    const contentType = contentTypeFor(key)
+    if (contentType === 'application/octet-stream') {
+      invalidFiles.push({ path: relative, reason: 'Unsupported or unknown file extension' })
+      continue
+    }
+
+    if (fileStat.size === 0 || fileStat.size > maxBytes) {
+      invalidFiles.push({
+        path: relative,
+        reason:
+          fileStat.size === 0
+            ? 'File is empty (0 bytes)'
+            : `File exceeds MAX_FILE_SIZE (${humanBytes(maxBytes)})`,
+      })
+      continue
+    }
+
+    const headerBuf = await readFile(absolute)
+    if (!matchesMagicBytes(headerBuf, contentType)) {
+      invalidFiles.push({
+        path: relative,
+        reason: `File content signature does not match ${contentType}`,
+      })
+      continue
+    }
+
+    const docRecord = db?.docByKey.get(key)
+    const staffRecord = db?.staffByKey.get(key)
+    const { bucket, ambiguousReason } = staffRecord
+      ? { bucket: SUPABASE_BUCKETS.PATIENT_DOCUMENTS, ambiguousReason: undefined }
+      : inferBucketWithConfidence(key, docRecord)
+
+    if (ambiguousReason) {
+      invalidFiles.push({ path: relative, reason: ambiguousReason })
+      continue
+    }
+
+    categoryTotals[bucket] = (categoryTotals[bucket] || 0) + 1
+    discovered.push({
+      relative,
+      absolute,
+      key,
+      bucket,
+      size: fileStat.size,
+      contentType,
+      documentId: docRecord?.id,
+      staffDocumentId: staffRecord?.id,
+    })
+  }
+
+  console.log('--- DISCOVERY REPORT ---')
+  console.log(`Total files discovered     : ${rawFiles.length}`)
+  console.log(`Total storage size         : ${humanBytes(totalBytes)} (${totalBytes} bytes)`)
+  console.log(`Files ready for migration  : ${discovered.length}`)
+  console.log(`Invalid / ambiguous files  : ${invalidFiles.length}`)
+  console.log('Category breakdown:')
+  for (const [bucket, count] of Object.entries(categoryTotals)) {
+    console.log(`  - ${bucket}: ${count}`)
+  }
+
+  if (invalidFiles.length > 0) {
+    console.log('\nSkipped invalid/ambiguous files:')
+    for (const item of invalidFiles) {
+      console.log(`  - ${item.path}: ${item.reason}`)
+    }
+  }
+
+  if (options.dryRun) {
+    for (const item of discovered) {
+      console.log(`would copy [${item.bucket}] ${item.key} (${humanBytes(item.size)})`)
+    }
+    if (db) await db.prisma.$disconnect()
     return
   }
 
   let copied = 0
   let skipped = 0
   let failed = 0
-  let bytes = 0
-  const problems: string[] = []
+  const failures: string[] = []
 
-  for (const relative of files) {
-    let key: string
+  for (const item of discovered) {
     try {
-      key = toStorageKey(relative)
-    } catch (err) {
-      // A file whose path cannot become a valid key is left alone and
-      // reported. Guessing a nearby key would silently move a patient's
-      // record somewhere nobody will look for it.
-      if (err instanceof InvalidStorageKeyError) {
-        problems.push(`skipped (unmappable path): ${relative}`)
+      const readOpts = options.targetKind === 'supabase' ? { bucket: item.bucket } : undefined
+      if (!options.overwrite && (await target.exists(item.key, readOpts))) {
         skipped++
         continue
       }
-      throw err
-    }
 
-    const absolute = path.join(options.root, ...relative.split('/'))
+      const body = await readFile(item.absolute)
+      await target.put(item.key, body, {
+        contentType: item.contentType,
+        ...(options.targetKind === 'supabase' ? { bucket: item.bucket } : {}),
+        metadata: { originalRelativePath: item.relative },
+      })
 
-    if (!options.overwrite && (await target.exists(key))) {
-      skipped++
-      continue
-    }
-
-    if (options.dryRun) {
-      const size = (await stat(absolute)).size
-      console.log(`would copy  ${key}  (${humanBytes(size)})`)
-      copied++
-      bytes += size
-      continue
-    }
-
-    try {
-      // Read once and check the copy against the bytes actually read, not an
-      // earlier stat the file may have changed since.
-      const body = await readFile(absolute)
-      const size = body.length
-      await target.put(key, body)
-
-      // Verify rather than trust. A silent short write here is patient data
-      // that looks migrated and is not.
-      const stored = await target.get(key)
-      if (stored.size !== size) {
-        problems.push(`size mismatch: ${key} — ${size} on disk, ${stored.size} in the bucket`)
+      const verified = await target.get(item.key, readOpts)
+      if (verified.size !== body.byteLength) {
+        failures.push(
+          `size mismatch [${item.bucket}] ${item.key}: local=${body.byteLength}, remote=${verified.size}`
+        )
         failed++
         continue
       }
 
+      if (db && item.documentId) {
+        await db.prisma.document.update({
+          where: { id: item.documentId },
+          data: { bucketName: item.bucket, filePath: item.key },
+        })
+      } else if (db && item.staffDocumentId) {
+        await db.prisma.staffDocument.update({
+          where: { id: item.staffDocumentId },
+          data: { bucketName: item.bucket, filePath: item.key },
+        })
+      }
+
       copied++
-      bytes += size
-      console.log(`copied  ${key}  (${humanBytes(size)})`)
+      console.log(`migrated [${item.bucket}] ${item.key} (${humanBytes(body.byteLength)})`)
     } catch (err) {
-      problems.push(`failed: ${key} — ${(err as Error).message}`)
+      failures.push(`failed [${item.bucket}] ${item.key}: ${(err as Error).message}`)
       failed++
     }
   }
 
-  console.log('')
-  console.log(
-    `${options.dryRun ? 'Would copy' : 'Copied'}: ${copied} file(s), ${humanBytes(bytes)}`
-  )
-  console.log(`Skipped (already present or unmappable): ${skipped}`)
-  console.log(`Failed: ${failed}`)
+  if (db) await db.prisma.$disconnect()
 
-  if (problems.length > 0) {
-    console.log('\nProblems:')
-    for (const problem of problems) console.log(`  ${problem}`)
-  }
+  console.log('\n--- MIGRATION SUMMARY ---')
+  console.log(`Migrated : ${copied}`)
+  console.log(`Skipped  : ${skipped} (already uploaded)`)
+  console.log(`Failed   : ${failed}`)
 
-  if (failed > 0) {
-    console.error('\nMigration incomplete. Nothing was deleted from local disk — fix the')
-    console.error('cause and re-run; files already copied will be skipped.')
+  if (failures.length > 0) {
+    console.error('\nFailures:')
+    for (const f of failures) console.error(`  ${f}`)
     process.exit(1)
   }
 
-  if (!options.dryRun) {
-    console.log('\nDone. The local files are untouched.')
-    console.log('Set STORAGE_DRIVER=s3 and restart, then confirm uploads and downloads')
-    console.log('work before removing the local tree.')
-  }
+  console.log('\nDone. Original local files in uploads/ were NOT deleted or modified.')
 }
 
 main().catch((err) => {

@@ -1,7 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireAuthAndRole } from '@/lib/api-helpers'
 import prisma from '@/lib/prisma'
-import { getStorage, StorageNotFoundError, toStorageKey } from '@/lib/storage'
+import {
+  getStorage,
+  resolveBucketForDocumentType,
+  StorageNotFoundError,
+  toStorageKey,
+} from '@/lib/storage'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
 import { protectRoute } from '@/lib/security/arcjet'
@@ -44,6 +49,25 @@ export async function GET(
 
     const { searchParams } = new URL(req.url)
     const download = searchParams.get('download') === 'true'
+    const signed = searchParams.get('signed') === 'true'
+    const storage = getStorage()
+    const isSupabase = storage.name === 'supabase'
+    const bucket = document.bucketName || resolveBucketForDocumentType(document.documentType)
+    const readOpts = isSupabase ? { bucket } : undefined
+
+    if (signed) {
+      const expiresIn = 300
+      const signedUrl = await storage.getSignedUrl(
+        toStorageKey(document.filePath),
+        expiresIn,
+        readOpts
+      )
+      return NextResponse.json({
+        success: true,
+        signedUrl,
+        expiresIn,
+      })
+    }
 
     // If just requesting metadata, return the document info
     if (!download) {
@@ -54,15 +78,9 @@ export async function GET(
     }
 
     // If download requested, serve the file.
-    //
-    // `filePath` exists in three historical shapes and toStorageKey accepts
-    // all of them. That is what makes patient-portal triage photos downloadable
-    // at all: they were written without the `/uploads` prefix that the previous
-    // `path.join(process.cwd(), document.filePath)` arithmetic assumed, so this
-    // endpoint answered 404 for every one of them.
     let object
     try {
-      object = await getStorage().get(toStorageKey(document.filePath))
+      object = await storage.get(toStorageKey(document.filePath), readOpts)
     } catch (err) {
       if (err instanceof StorageNotFoundError) {
         return NextResponse.json(
@@ -80,6 +98,7 @@ export async function GET(
         // The stored size, not the recorded one — they disagree if a file was
         // ever replaced out of band, and a wrong Content-Length truncates.
         'Content-Length': object.size.toString(),
+        'Cache-Control': 'private, no-store',
       },
     })
   } catch (error: any) {
@@ -202,12 +221,12 @@ export async function DELETE(
     const permanent = searchParams.get('permanent') === 'true'
 
     if (permanent) {
-      // Remove the bytes before the row. Deletes are idempotent by driver
-      // contract, so a file that is already gone is not an error — which is
-      // what the previous existsSync guard was really for. It also meant a
-      // triage photo, whose stored path never resolved, was skipped silently
-      // and left on disk after its record said it was permanently deleted.
-      await getStorage().delete(toStorageKey(document.filePath))
+      const storage = getStorage()
+      const deleteOpts =
+        storage.name === 'supabase'
+          ? { bucket: document.bucketName || resolveBucketForDocumentType(document.documentType) }
+          : undefined
+      await storage.delete(toStorageKey(document.filePath), deleteOpts)
 
       // Delete from database
       await prisma.document.delete({

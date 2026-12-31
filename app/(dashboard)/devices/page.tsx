@@ -498,51 +498,6 @@ export default function DevicesPage() {
         </CardContent>
       </Card>
 
-      {/* API Integration Info */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-sm">{t('apiTitle')}</CardTitle>
-        </CardHeader>
-        <CardContent className="text-sm text-muted-foreground space-y-2">
-          <p>{t('apiIntro')}</p>
-          <div className="bg-muted/50 p-3 rounded-md font-mono text-xs space-y-1">
-            <p>
-              <span className="text-green-600 font-semibold">POST</span> /api/devices/register —{' '}
-              {t('apiRegister')} (Session: ADMIN)
-            </p>
-            <p>
-              <span className="text-blue-600 font-semibold">POST</span> /api/devices/data —{' '}
-              {t('apiPush')} (Header: Authorization: Bearer &lt;DEVICE_API_KEY&gt; or Session)
-            </p>
-            <p>
-              <span className="text-purple-600 font-semibold">GET</span> /api/devices/status —{' '}
-              {t('apiStatus')} (Session: ADMIN / DOCTOR)
-            </p>
-            <p>
-              <span className="text-purple-600 font-semibold">GET</span>{' '}
-              /api/devices/data?deviceId=&lt;id&gt; — Fetch device readings (Session: ADMIN /
-              DOCTOR)
-            </p>
-          </div>
-          <p>
-            {t('payloadExample')}{' '}
-            <code className="text-xs bg-muted px-1 rounded">/api/devices/data</code>:
-          </p>
-          <pre className="bg-muted/50 p-3 rounded-md text-xs overflow-x-auto">
-            {`{
-  "deviceId": "device_cuid_here",
-  "data": {
-    "heartRate": 72,
-    "bp": "120/80",
-    "spo2": 98,
-    "temperature": 36.5
-  },
-  "eventType": "READING"
-}`}
-          </pre>
-        </CardContent>
-      </Card>
-
       {ConfirmDialogComponent}
     </div>
   )

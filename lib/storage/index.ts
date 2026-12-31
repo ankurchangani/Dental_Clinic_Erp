@@ -1,5 +1,6 @@
 import { LocalStorageDriver } from './local'
 import { S3StorageDriver } from './s3'
+import { SupabaseStorageDriver } from './supabase'
 import type { StorageDriver } from './types'
 
 export {
@@ -10,10 +11,36 @@ export {
   toStorageKey,
   uploadUrl,
 } from './keys'
+export {
+  ALL_SUPABASE_BUCKETS,
+  isValidSupabaseBucket,
+  resolveBucketForDocumentType,
+  resolveBucketForKey,
+  SUPABASE_BUCKETS,
+  type SupabaseBucket,
+} from './buckets'
+export {
+  CLINIC_LOGO_MIME_TYPES,
+  DEFAULT_MAX_FILE_SIZE,
+  getMaxFileSize,
+  InvalidFileContentError,
+  INVOICE_AND_PRESCRIPTION_MIME_TYPES,
+  matchesMagicBytes,
+  PATIENT_DOCUMENT_MIME_TYPES,
+  PATIENT_PHOTO_MIME_TYPES,
+  validateFileBuffer,
+} from './validation'
 export { StorageNotFoundError } from './types'
-export type { PutOptions, StorageDriver, StoredObject } from './types'
+export type {
+  PutOptions,
+  StorageDriver,
+  StorageMetadata,
+  StorageReadOptions,
+  StoredObject,
+} from './types'
 export { LocalStorageDriver } from './local'
 export { S3StorageDriver } from './s3'
+export { SupabaseStorageDriver } from './supabase'
 
 type Env = Record<string, string | undefined>
 
@@ -26,13 +53,9 @@ function isTruthy(value: string | undefined): boolean {
 /**
  * Build a driver from environment configuration.
  *
- * `STORAGE_DRIVER` defaults to `local`, and that default is the whole point:
- * every service this project adds has to be optional with a working default,
- * so a single clinic on one small VPS is never forced to run object storage to
- * see a patient list. Setting nothing keeps the previous behaviour exactly.
- *
- * Exported separately from {@link getStorage} so it can be tested against a
- * fabricated environment without a module-level cache getting in the way.
+ * `STORAGE_DRIVER` defaults to `local`. Set `STORAGE_DRIVER="supabase"` to
+ * route uploads/downloads to private Supabase Storage buckets, or `"s3"` for
+ * S3-compatible object storage.
  */
 export function createStorage(env: Env = process.env): StorageDriver {
   const driver = (env.STORAGE_DRIVER || 'local').trim().toLowerCase()
@@ -56,8 +79,20 @@ export function createStorage(env: Env = process.env): StorageDriver {
         forcePathStyle: isTruthy(env.S3_FORCE_PATH_STYLE),
       })
 
+    case 'supabase':
+      if (!env.NEXT_PUBLIC_SUPABASE_URL && !env.SUPABASE_URL) {
+        throw new Error('STORAGE_DRIVER=supabase requires NEXT_PUBLIC_SUPABASE_URL to be set')
+      }
+      if (!env.SUPABASE_SERVICE_ROLE_KEY) {
+        throw new Error('STORAGE_DRIVER=supabase requires SUPABASE_SERVICE_ROLE_KEY to be set')
+      }
+      return new SupabaseStorageDriver({
+        supabaseUrl: (env.NEXT_PUBLIC_SUPABASE_URL || env.SUPABASE_URL)!,
+        serviceRoleKey: env.SUPABASE_SERVICE_ROLE_KEY,
+      })
+
     default:
-      throw new Error(`Unknown STORAGE_DRIVER "${driver}" — expected "local" or "s3"`)
+      throw new Error(`Unknown STORAGE_DRIVER "${driver}" — expected "local", "s3", or "supabase"`)
   }
 }
 

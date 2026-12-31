@@ -3,7 +3,14 @@ import { requireAuthAndRole } from '@/lib/api-helpers'
 import prisma from '@/lib/prisma'
 import path from 'path'
 import { randomUUID } from 'crypto'
-import { buildStorageKey, getStorage } from '@/lib/storage'
+import {
+  buildStorageKey,
+  getMaxFileSize,
+  getStorage,
+  matchesMagicBytes,
+  PATIENT_DOCUMENT_MIME_TYPES,
+  resolveBucketForDocumentType,
+} from '@/lib/storage'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
 import { protectRoute } from '@/lib/security/arcjet'
@@ -137,15 +144,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     }
 
     // Validate file type
-    const allowedTypes = [
-      'image/jpeg',
-      'image/png',
-      'image/gif',
-      'image/webp',
-      'application/pdf',
-      'application/msword',
-      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-    ]
+    const allowedTypes: readonly string[] = PATIENT_DOCUMENT_MIME_TYPES
 
     if (!allowedTypes.includes(file.type)) {
       return NextResponse.json(
@@ -158,11 +157,20 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       )
     }
 
-    // Validate file size (max 10MB)
-    const maxSize = 10 * 1024 * 1024
+    // Validate file size (max 10MB / MAX_FILE_SIZE)
+    const maxSize = getMaxFileSize()
     if (file.size > maxSize) {
       return NextResponse.json(
         { error: await translateError('File size exceeds 10MB limit') },
+        { status: 400 }
+      )
+    }
+
+    const bytes = await file.arrayBuffer()
+    const buffer = Buffer.from(bytes)
+    if (!matchesMagicBytes(buffer, file.type)) {
+      return NextResponse.json(
+        { error: await translateError('File content does not match the declared file type') },
         { status: 400 }
       )
     }
@@ -179,9 +187,15 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     // Tenant-prefixed storage key. Whether this lands on local disk or in a
     // bucket is the driver's business, not this route's.
     const key = buildStorageKey(hospitalId, 'documents', id, fileName)
+    const storage = getStorage()
+    const bucket = resolveBucketForDocumentType(documentType)
+    const isSupabase = storage.name === 'supabase'
 
-    const bytes = await file.arrayBuffer()
-    await getStorage().put(key, Buffer.from(bytes), { contentType: file.type })
+    await storage.put(
+      key,
+      buffer,
+      isSupabase ? { contentType: file.type, bucket } : { contentType: file.type }
+    )
 
     // Create document record. If this fails the bytes are already stored, so
     // drop them again — otherwise the file survives with no row pointing at
@@ -198,6 +212,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
           originalName: file.name,
           fileType: file.type,
           fileSize: file.size,
+          ...(isSupabase ? { bucketName: bucket } : {}),
           filePath: key,
           documentType: documentType as any,
           description: description || null,
@@ -206,9 +221,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       })
     } catch (err) {
       // Swallow a failure here: the original error is what the caller needs.
-      await getStorage()
-        .delete(key)
-        .catch(() => {})
+      await (isSupabase ? storage.delete(key, { bucket }) : storage.delete(key)).catch(() => {})
       throw err
     }
 

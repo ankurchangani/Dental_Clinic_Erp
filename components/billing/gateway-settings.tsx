@@ -194,6 +194,13 @@ export function GatewaySettings() {
         </div>
       </CardHeader>
       <CardContent className="space-y-6">
+        {!isEnabled && (
+          <div className="rounded-lg border border-amber-200 bg-amber-50/70 px-4 py-3 text-xs text-amber-800 dark:border-amber-800/50 dark:bg-amber-950/30 dark:text-amber-200">
+            <p className="font-medium">{t('demoFallbackTitle')}</p>
+            <p className="mt-1 opacity-90">{t('demoFallbackDesc')}</p>
+          </div>
+        )}
+
         {/* Provider Selection */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>

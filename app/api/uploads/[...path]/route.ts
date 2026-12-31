@@ -1,43 +1,52 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { requireAuthAndRole } from '@/lib/api-helpers';
-import { getStorage, keyBelongsToHospital, StorageNotFoundError, toStorageKey } from '@/lib/storage';
+import { NextRequest, NextResponse } from 'next/server'
+import { requireAuthAndRole } from '@/lib/api-helpers'
+import {
+  getStorage,
+  keyBelongsToHospital,
+  StorageNotFoundError,
+  toStorageKey,
+} from '@/lib/storage'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
+import { protectRoute } from '@/lib/security/arcjet'
 
-// GET /api/uploads/[...path] - Serve uploaded files
+// GET /api/uploads/[...path] - Serve uploaded files (or return short-lived signed URL with ?signed=true)
 export async function GET(
   req: NextRequest,
   { params }: { params: Promise<{ path: string[] }> }
 ) {
-  const { error, hospitalId } = await requireAuthAndRole();
+  const { error, user, hospitalId } = await requireAuthAndRole()
 
   if (error || !hospitalId) {
-    return error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 });
+    return error || NextResponse.json({ error: await translateError('Unauthorized') }, { status: 401 })
+  }
+
+  if (user?.id) {
+    const blocked = await protectRoute(req, 'admin', { userId: user.id })
+    if (blocked) return blocked
   }
 
   try {
-    const { path: pathSegments } = await params;
-    const requested = pathSegments.join('/');
+    const { path: pathSegments } = await params
+    const requested = pathSegments.join('/')
 
-    // Multi-tenant isolation: a storage key's first segment is the hospital
-    // that owns the file, so this comparison is what keeps one clinic out of
-    // another clinic's patient records.
-    //
-    // It runs before storage is touched and before the 404 below, deliberately.
-    // Answering 404 for "exists but is not yours" and 403 for "not yours" in
-    // the other order would turn this endpoint into an oracle for whether a
-    // given file exists in some other clinic.
-    //
-    // keyBelongsToHospital also answers false for a malformed or traversing
-    // key, so those land here as 403 rather than reaching the driver.
+    // Multi-tenant isolation: verify the leading tenant prefix matches caller's
+    // clinic BEFORE touching storage (prevents cross-clinic existence oracles).
     if (!keyBelongsToHospital(requested, hospitalId)) {
-      return NextResponse.json(
-        { error: await translateError('Access denied') },
-        { status: 403 }
-      );
+      return NextResponse.json({ error: await translateError('Access denied') }, { status: 403 })
     }
 
-    const object = await getStorage().get(toStorageKey(requested));
+    const key = toStorageKey(requested)
+    const storage = getStorage()
+
+    const signed = req?.url ? new URL(req.url, 'http://localhost').searchParams.get('signed') === 'true' : false
+    if (signed) {
+      const expiresIn = 300
+      const url = await storage.getSignedUrl(key, expiresIn)
+      return NextResponse.json({ url, expiresIn })
+    }
+
+    const object = await storage.get(key)
 
     return new NextResponse(new Uint8Array(object.body), {
       headers: {
@@ -45,18 +54,15 @@ export async function GET(
         'Content-Length': String(object.size),
         'Cache-Control': 'private, max-age=3600',
       },
-    });
+    })
   } catch (error: any) {
     if (error instanceof StorageNotFoundError) {
-      return NextResponse.json(
-        { error: await translateError('File not found') },
-        { status: 404 }
-      );
+      return NextResponse.json({ error: await translateError('File not found') }, { status: 404 })
     }
-    logger.error({ err: error }, 'Error serving file:');
+    logger.error({ err: error }, 'Error serving file:')
     return NextResponse.json(
       { error: await translateError(error.message || 'Failed to serve file') },
       { status: 500 }
-    );
+    )
   }
 }

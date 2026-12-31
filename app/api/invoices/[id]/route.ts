@@ -6,6 +6,7 @@ import { DiscountType, InvoiceStatus } from '@/lib/generated/prisma/enums'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
 import { protectRoute } from '@/lib/security/arcjet'
+import { validateInvoiceItems } from '@/lib/invoice-validation'
 
 // GET - Get single invoice with full details
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -181,12 +182,35 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     }
 
     // Recalculate totals if items are being updated
-    if (items && items.length > 0) {
+    if (items !== undefined) {
+      if (!Array.isArray(items) || items.length === 0) {
+        return NextResponse.json(
+          { error: await translateError('At least one item is required') },
+          { status: 400 }
+        )
+      }
+
+      const itemValidation = validateInvoiceItems(items)
+      if (!itemValidation.valid) {
+        const hasMissingDescription = itemValidation.errors.some((e) => e.field === 'description')
+        return NextResponse.json(
+          {
+            error: hasMissingDescription
+              ? 'Invalid item data: All items must have a description'
+              : 'Invalid item data. Description, quantity (>0), and unit price (>=0) are required',
+            itemErrors: itemValidation.errors,
+          },
+          { status: 400 }
+        )
+      }
+
+      const normalizedItems = itemValidation.items
+
       const calculatedTotals = calculateInvoiceTotals(
-        items.map((item: any) => ({
+        normalizedItems.map((item) => ({
           quantity: item.quantity,
           unitPrice: item.unitPrice,
-          taxable: item.taxable !== false,
+          taxable: item.taxable,
         })),
         (discountType || existingInvoice.discountType) as DiscountType,
         discountValue !== undefined ? discountValue : Number(existingInvoice.discountValue),
@@ -222,14 +246,14 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       })
 
       await prisma.invoiceItem.createMany({
-        data: items.map((item: any) => ({
+        data: normalizedItems.map((item) => ({
           invoiceId: id,
-          treatmentId: item.treatmentId || null,
+          treatmentId: item.treatmentId,
           description: item.description,
           quantity: item.quantity,
           unitPrice: item.unitPrice,
           amount: item.quantity * item.unitPrice,
-          taxable: item.taxable !== false,
+          taxable: item.taxable,
         })),
       })
     }

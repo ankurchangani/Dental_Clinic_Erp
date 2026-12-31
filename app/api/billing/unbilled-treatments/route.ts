@@ -4,6 +4,7 @@ import { requireAuthAndRole } from '@/lib/api-helpers'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
 import { protectRoute } from '@/lib/security/arcjet'
+import { resolveTreatmentDescription } from '@/lib/invoice-validation'
 
 // GET - Get unbilled treatments for a patient
 export async function GET(request: NextRequest) {
@@ -85,9 +86,7 @@ export async function GET(request: NextRequest) {
     const unbilledItems = treatments.map((treatment) => ({
       treatmentId: treatment.id,
       treatmentNo: treatment.treatmentNo,
-      description: treatment.procedure
-        ? `${treatment.procedure.name} (${treatment.procedure.code})`
-        : 'Treatment',
+      description: resolveTreatmentDescription(treatment),
       procedure: treatment.procedure,
       doctor: treatment.doctor
         ? `Dr. ${treatment.doctor.firstName} ${treatment.doctor.lastName}`

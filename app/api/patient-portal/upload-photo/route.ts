@@ -3,7 +3,14 @@ import { prisma } from '@/lib/prisma'
 import { requirePatientAuth } from '@/lib/patient-auth'
 import path from 'path'
 import { randomUUID } from 'crypto'
-import { buildStorageKey, getStorage } from '@/lib/storage'
+import {
+  buildStorageKey,
+  getMaxFileSize,
+  getStorage,
+  matchesMagicBytes,
+  PATIENT_PHOTO_MIME_TYPES,
+  SUPABASE_BUCKETS,
+} from '@/lib/storage'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
 
@@ -27,7 +34,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Validate image type
-    const allowedTypes = ['image/jpeg', 'image/png', 'image/webp']
+    const allowedTypes: readonly string[] = PATIENT_PHOTO_MIME_TYPES
     if (!allowedTypes.includes(file.type)) {
       return NextResponse.json(
         { error: await translateError('Only JPEG, PNG, and WebP images are accepted') },
@@ -35,19 +42,22 @@ export async function POST(req: NextRequest) {
       )
     }
 
-    // Max 10MB
-    if (file.size > 10 * 1024 * 1024) {
+    // Max 10MB (MAX_FILE_SIZE)
+    if (file.size > getMaxFileSize()) {
       return NextResponse.json(
         { error: await translateError('File size must be under 10MB') },
         { status: 400 }
       )
     }
 
-    // Save file. This route already wrote a tenant-prefixed relative path, so
-    // its stored value is unchanged by the storage refactor — what changed is
-    // that the rest of the app now understands that shape. Downloading or
-    // permanently deleting one of these previously failed, because both of
-    // those paths assumed the `/uploads` prefix that only staff uploads had.
+    const buffer = Buffer.from(await file.arrayBuffer())
+    if (!matchesMagicBytes(buffer, file.type)) {
+      return NextResponse.json(
+        { error: await translateError('File content does not match the declared file type') },
+        { status: 400 }
+      )
+    }
+
     const ext =
       path
         .extname(file.name)
@@ -55,10 +65,15 @@ export async function POST(req: NextRequest) {
         .replace(/[^.a-z0-9]/g, '') || '.jpg'
     const fileName = `${randomUUID()}${ext}`
     const key = buildStorageKey(patient!.hospitalId, 'patients', patient!.id, 'triage', fileName)
+    const storage = getStorage()
+    const isSupabase = storage.name === 'supabase'
+    const bucket = SUPABASE_BUCKETS.PATIENT_PHOTOS
 
-    await getStorage().put(key, Buffer.from(await file.arrayBuffer()), {
-      contentType: file.type,
-    })
+    await storage.put(
+      key,
+      buffer,
+      isSupabase ? { contentType: file.type, bucket } : { contentType: file.type }
+    )
 
     // Create Document record
     const fullDescription = [category ? `Triage category: ${category}` : null, description]
@@ -77,6 +92,7 @@ export async function POST(req: NextRequest) {
           originalName: file.name,
           fileType: file.type,
           fileSize: file.size,
+          ...(isSupabase ? { bucketName: bucket } : {}),
           filePath: key,
           documentType: 'PHOTO',
           description: fullDescription || 'Patient-uploaded triage photo',
@@ -84,9 +100,7 @@ export async function POST(req: NextRequest) {
         },
       })
     } catch (err) {
-      await getStorage()
-        .delete(key)
-        .catch(() => {})
+      await (isSupabase ? storage.delete(key, { bucket }) : storage.delete(key)).catch(() => {})
       throw err
     }
 

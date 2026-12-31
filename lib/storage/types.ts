@@ -19,32 +19,55 @@ export interface StoredObject {
   size: number
 }
 
+export interface StorageMetadata {
+  contentType: string
+  size: number
+  lastModified?: string
+  bucket?: string
+}
+
 export interface PutOptions {
   contentType?: string
+  /** Optional target bucket (used by SupabaseStorageDriver; ignored by local/s3). */
+  bucket?: string
+  metadata?: Record<string, string>
+}
+
+export interface StorageReadOptions {
+  /** Optional source bucket (used by SupabaseStorageDriver; ignored by local/s3). */
+  bucket?: string
 }
 
 export interface StorageDriver {
   /** Which driver this is. Surfaced by `/api/ready` and worth having in logs. */
-  readonly name: 'local' | 's3'
+  readonly name: 'local' | 's3' | 'supabase'
 
   /** Write, creating any intermediate structure. Overwrites an existing key. */
   put(key: string, body: Buffer, options?: PutOptions): Promise<void>
 
   /** Read. Throws {@link StorageNotFoundError} when the key does not exist. */
-  get(key: string): Promise<StoredObject>
+  get(key: string, options?: StorageReadOptions): Promise<StoredObject>
 
   /** Remove. Idempotent — deleting a key that is already gone is a success. */
-  delete(key: string): Promise<void>
+  delete(key: string, options?: StorageReadOptions): Promise<void>
 
-  exists(key: string): Promise<boolean>
+  exists(key: string, options?: StorageReadOptions): Promise<boolean>
+
+  /** Retrieve object metadata without downloading the file body when supported. */
+  getMetadata?(key: string, options?: StorageReadOptions): Promise<StorageMetadata>
 
   /**
    * A URL that serves the object.
    *
-   * On S3 this is a genuinely signed, time-limited URL. On local disk there is
-   * nothing to sign, so it is the path of the authenticated route that serves
-   * the file — which is why callers must keep treating the result as something
-   * to hand to an already-authorised user, not as a capability safe to publish.
+   * On S3 and Supabase this is a genuinely signed, time-limited URL. On local
+   * disk there is nothing to sign, so it is the path of the authenticated route
+   * that serves the file — which is why callers must keep treating the result
+   * as something to hand to an already-authorised user, not as a capability
+   * safe to publish.
    */
-  getSignedUrl(key: string, expiresInSeconds?: number): Promise<string>
+  getSignedUrl(
+    key: string,
+    expiresInSeconds?: number,
+    options?: StorageReadOptions
+  ): Promise<string>
 }

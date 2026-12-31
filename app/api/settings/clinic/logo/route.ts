@@ -1,11 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireAuthAndRole } from '@/lib/api-helpers'
 import { prisma } from '@/lib/prisma'
-import { buildStorageKey, getStorage } from '@/lib/storage'
+import {
+  buildStorageKey,
+  CLINIC_LOGO_MIME_TYPES,
+  getStorage,
+  matchesMagicBytes,
+  SUPABASE_BUCKETS,
+} from '@/lib/storage'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
 
-const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/svg+xml']
+const ALLOWED_TYPES: readonly string[] = CLINIC_LOGO_MIME_TYPES
 const MAX_SIZE = 2 * 1024 * 1024 // 2 MB
 
 // A logo lives at `{hospitalId}/logo{ext}`, and the extension is derived from
@@ -34,8 +40,14 @@ function mimeToExt(mime: string): string {
 
 async function clearStoredLogos(hospitalId: string): Promise<void> {
   const storage = getStorage()
+  const isSupabase = storage.name === 'supabase'
   await Promise.all(
-    LOGO_EXTENSIONS.map((ext) => storage.delete(buildStorageKey(hospitalId, `logo${ext}`)))
+    LOGO_EXTENSIONS.map((ext) => {
+      const key = buildStorageKey(hospitalId, `logo${ext}`)
+      return isSupabase
+        ? storage.delete(key, { bucket: SUPABASE_BUCKETS.PATIENT_DOCUMENTS })
+        : storage.delete(key)
+    })
   )
 }
 
@@ -70,6 +82,15 @@ export async function POST(req: NextRequest) {
       )
     }
 
+    const bytes = await file.arrayBuffer()
+    const buffer = Buffer.from(bytes)
+    if (!matchesMagicBytes(buffer, file.type)) {
+      return NextResponse.json(
+        { error: await translateError('File content does not match the declared file type') },
+        { status: 400 }
+      )
+    }
+
     // Remove any previous logo before writing the new one, so switching from
     // logo.png to logo.svg does not leave the old file being served.
     await clearStoredLogos(hospitalId)
@@ -77,8 +98,14 @@ export async function POST(req: NextRequest) {
     const ext = mimeToExt(file.type)
     const fileName = `logo${ext}`
     const key = buildStorageKey(hospitalId, fileName)
-    const bytes = await file.arrayBuffer()
-    await getStorage().put(key, Buffer.from(bytes), { contentType: file.type })
+    const storage = getStorage()
+    await storage.put(
+      key,
+      buffer,
+      storage.name === 'supabase'
+        ? { contentType: file.type, bucket: SUPABASE_BUCKETS.PATIENT_DOCUMENTS }
+        : { contentType: file.type }
+    )
 
     const logoPath = `/api/uploads/${key}`
 
