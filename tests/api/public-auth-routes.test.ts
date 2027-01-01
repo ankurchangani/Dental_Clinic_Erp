@@ -99,7 +99,8 @@ describe('POST /api/public/signup', () => {
     expect(body.error).toContain('already exists')
   })
 
-  it('creates hospital, user, and staff in transaction', async () => {
+  it('creates hospital and user immediately without email verification when disabled (default)', async () => {
+    vi.stubEnv('EMAIL_VERIFICATION_REQUIRED', 'false')
     vi.mocked(prisma.user.findUnique).mockResolvedValue(null)
 
     const mockTx = {
@@ -121,6 +122,59 @@ describe('POST /api/public/signup', () => {
 
     expect(res.status).toBe(200)
     expect(body.success).toBe(true)
+    expect(body.verificationRequired).toBe(false)
+    expect(body.hospitalId).toBe('h1')
+    expect(body.emailSent).toBe(false)
+    expect(body.message).not.toContain('SMTP')
+
+    expect(sendVerificationEmail).not.toHaveBeenCalled()
+    expect(mockTx.hospital.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          emailVerificationToken: null,
+          emailVerificationExpiry: null,
+        }),
+      })
+    )
+    expect(mockTx.user.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          email: 'admin@testdental.com',
+          role: 'ADMIN',
+          isHospitalAdmin: true,
+          emailVerified: expect.any(Date),
+          emailVerifiedBa: true,
+        }),
+      })
+    )
+    vi.unstubAllEnvs()
+  })
+
+  it('creates hospital, user, and staff in transaction and sends email when EMAIL_VERIFICATION_REQUIRED=true', async () => {
+    vi.stubEnv('EMAIL_VERIFICATION_REQUIRED', 'true')
+    vi.mocked(prisma.user.findUnique).mockResolvedValue(null)
+    vi.mocked(sendVerificationEmail).mockResolvedValue(true)
+
+    const mockTx = {
+      hospital: {
+        create: vi.fn().mockResolvedValue({ id: 'h1', slug: 'test-dental-clinic' }),
+      },
+      user: {
+        create: vi.fn().mockResolvedValue({ id: 'u1', email: 'admin@testdental.com' }),
+      },
+      baAccount: {
+        updateMany: vi.fn().mockResolvedValue({ count: 0 }),
+        create: vi.fn().mockResolvedValue({}),
+      },
+    }
+    vi.mocked(prisma.$transaction).mockImplementation(async (fn) => fn(mockTx as any))
+
+    const res = await signupPOST(makeReq('/api/public/signup', 'POST', validSignup))
+    const body = await res.json()
+
+    expect(res.status).toBe(200)
+    expect(body.success).toBe(true)
+    expect(body.verificationRequired).toBe(true)
     expect(body.hospitalId).toBe('h1')
     expect(body.emailSent).toBe(true)
 
@@ -171,6 +225,7 @@ describe('POST /api/public/signup', () => {
         password: '$2a$10$hashedpassword',
       },
     })
+    vi.unstubAllEnvs()
   })
 
   it('normalizes mixed-case signup email to lowercase for PostgreSQL + Better Auth login compatibility', async () => {
@@ -210,7 +265,8 @@ describe('POST /api/public/signup', () => {
     )
   })
 
-  it('handles email sending failure gracefully', async () => {
+  it('handles email sending failure gracefully when EMAIL_VERIFICATION_REQUIRED=true', async () => {
+    vi.stubEnv('EMAIL_VERIFICATION_REQUIRED', 'true')
     vi.mocked(prisma.user.findUnique).mockResolvedValue(null)
     vi.mocked(sendVerificationEmail).mockResolvedValue(false)
 
@@ -229,8 +285,9 @@ describe('POST /api/public/signup', () => {
 
     expect(res.status).toBe(200)
     expect(body.success).toBe(true)
+    expect(body.verificationRequired).toBe(true)
     expect(body.emailSent).toBe(false)
-    expect(body.message).toContain('SMTP')
+    vi.unstubAllEnvs()
   })
 
   it('returns 500 on unexpected error', async () => {
@@ -359,7 +416,22 @@ describe('POST /api/public/verify-email/resend', () => {
     expect(res.status).toBe(400)
   })
 
-  it('generates fresh token and sends verification email for unverified hospital', async () => {
+  it('returns disabled message without sending email when EMAIL_VERIFICATION_REQUIRED is false', async () => {
+    vi.stubEnv('EMAIL_VERIFICATION_REQUIRED', 'false')
+    const res = await resendPOST(
+      makeReq('/api/public/verify-email/resend', 'POST', { email: 'Mehta@Example.COM' })
+    )
+    const body = await res.json()
+
+    expect(res.status).toBe(200)
+    expect(body.success).toBe(true)
+    expect(body.verificationRequired).toBe(false)
+    expect(sendVerificationEmail).not.toHaveBeenCalled()
+    vi.unstubAllEnvs()
+  })
+
+  it('generates fresh token and sends verification email for unverified hospital when EMAIL_VERIFICATION_REQUIRED=true', async () => {
+    vi.stubEnv('EMAIL_VERIFICATION_REQUIRED', 'true')
     vi.mocked(prisma.hospital.findFirst).mockResolvedValue({
       id: 'h1',
       name: 'Test Dental',
@@ -393,5 +465,6 @@ describe('POST /api/public/verify-email/resend', () => {
         token: 'mock-verification-token-abc123',
       })
     )
+    vi.unstubAllEnvs()
   })
 })

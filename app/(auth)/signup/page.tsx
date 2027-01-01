@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
 import { useToast } from '@/hooks/use-toast'
+import { signIn } from '@/lib/auth-client'
 import { PasswordInput } from '@/components/auth/password-input'
 import { useAuthTransition } from '@/components/auth/auth-shell'
 
@@ -25,8 +26,15 @@ type SignupFormData = {
   confirmPassword: string
 }
 
-const authInputClasses =
-  'border-[#1E293B] bg-[#020B18]/80 text-[#F1F5F9] placeholder:text-[#94A3B8]/70 focus-visible:border-[#12B8F0] focus-visible:ring-[#12B8F0] focus-visible:ring-offset-[#0B1424]'
+function getPasswordStrength(password: string): 0 | 1 | 2 | 3 | 4 {
+  if (!password) return 0
+  let score = 0
+  if (password.length >= 8) score += 1
+  if (/[A-Z]/.test(password) && /[a-z]/.test(password)) score += 1
+  if (/[0-9]/.test(password)) score += 1
+  if (/[^A-Za-z0-9]/.test(password)) score += 1
+  return Math.max(1, score) as 1 | 2 | 3 | 4
+}
 
 export default function SignupPage() {
   const t = useTranslations('auth.signup')
@@ -57,10 +65,14 @@ export default function SignupPage() {
   const {
     register,
     handleSubmit,
+    watch,
     formState: { errors },
   } = useForm<SignupFormData>({
     resolver: zodResolver(signupSchema),
   })
+
+  const passwordValue = watch('password') ?? ''
+  const passwordStrength = getPasswordStrength(passwordValue)
 
   const busy = isLoading || isSuccess || isTransitioning
 
@@ -95,14 +107,38 @@ export default function SignupPage() {
       }
 
       setIsSuccess(true)
-      toast({
-        title: t('accountCreated'),
-        description: result.emailSent === false ? result.message : t('checkEmail'),
+
+      if (result.verificationRequired) {
+        toast({
+          title: t('accountCreated'),
+          description: t('checkEmail'),
+        })
+        router.push(`/verify-email?email=${encodeURIComponent(normalizedEmail)}`)
+        return
+      }
+
+      // Sign in automatically when email verification is not required so the
+      // user continues directly into onboarding / dashboard.
+      const signInResult = await signIn.email({
+        email: normalizedEmail,
+        password: data.password,
       })
 
-      // Redirect to verification pending page
-      const emailSentQuery = result.emailSent === false ? '&emailSent=0' : ''
-      router.push(`/verify-email?email=${encodeURIComponent(normalizedEmail)}${emailSentQuery}`)
+      if (signInResult?.error) {
+        toast({
+          title: t('accountCreated'),
+          description: t('signInToContinue'),
+        })
+        router.push('/login')
+        return
+      }
+
+      toast({
+        title: t('accountCreated'),
+        description: t('accountReady'),
+      })
+      router.push('/dashboard')
+      router.refresh()
     } catch {
       toast({
         variant: 'destructive',
@@ -115,31 +151,34 @@ export default function SignupPage() {
   }
 
   return (
-    <Card className="border-[#1E293B] bg-[#0B1424]/95 text-[#F1F5F9] shadow-[0_20px_60px_rgba(2,11,24,0.75)] backdrop-blur-sm">
+    <Card className="shadow-md">
       <CardHeader className="gap-1.5 text-center">
         <div className="flex justify-center mb-3">
-          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-linear-to-br from-[#12B8F0] to-[#0284C7] text-[#020B18] shadow-[0_0_20px_rgba(18,184,240,0.3)]">
+          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-pastel-mint text-primary border border-primary/15 shadow-xs">
             <Building2 className="h-6 w-6" aria-hidden="true" />
           </div>
         </div>
-        <h2 className="text-2xl font-bold leading-none tracking-tight text-[#F1F5F9]">
+        <h2 className="text-2xl font-bold leading-none tracking-tight text-foreground">
           {t('title')}
         </h2>
-        <CardDescription className="text-[#94A3B8]">{t('subtitle')}</CardDescription>
+        <CardDescription>{t('subtitle')}</CardDescription>
       </CardHeader>
       <CardContent>
         <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="flex flex-col gap-2">
-              <Label htmlFor="hospitalName" className="text-[#F1F5F9]">
-                {t('hospitalNameLabel')}
-              </Label>
+              <Label htmlFor="hospitalName">{t('hospitalNameLabel')}</Label>
               <Input
                 id="hospitalName"
                 placeholder={t('hospitalNamePlaceholder')}
+                aria-invalid={Boolean(errors.hospitalName)}
                 {...register('hospitalName')}
                 disabled={busy}
-                className={authInputClasses}
+                className={
+                  errors.hospitalName
+                    ? 'border-destructive focus-visible:ring-destructive'
+                    : undefined
+                }
               />
               {errors.hospitalName && (
                 <p className="text-sm text-destructive animate-fade-up">
@@ -149,15 +188,16 @@ export default function SignupPage() {
             </div>
 
             <div className="flex flex-col gap-2">
-              <Label htmlFor="adminName" className="text-[#F1F5F9]">
-                {t('yourNameLabel')}
-              </Label>
+              <Label htmlFor="adminName">{t('yourNameLabel')}</Label>
               <Input
                 id="adminName"
                 placeholder={t('yourNamePlaceholder')}
+                aria-invalid={Boolean(errors.adminName)}
                 {...register('adminName')}
                 disabled={busy}
-                className={authInputClasses}
+                className={
+                  errors.adminName ? 'border-destructive focus-visible:ring-destructive' : undefined
+                }
               />
               {errors.adminName && (
                 <p className="text-sm text-destructive animate-fade-up">
@@ -169,16 +209,17 @@ export default function SignupPage() {
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="flex flex-col gap-2">
-              <Label htmlFor="email" className="text-[#F1F5F9]">
-                {t('emailLabel')}
-              </Label>
+              <Label htmlFor="email">{t('emailLabel')}</Label>
               <Input
                 id="email"
                 type="email"
                 placeholder={t('emailPlaceholder')}
+                aria-invalid={Boolean(errors.email)}
                 {...register('email')}
                 disabled={busy}
-                className={authInputClasses}
+                className={
+                  errors.email ? 'border-destructive focus-visible:ring-destructive' : undefined
+                }
               />
               {errors.email && (
                 <p className="text-sm text-destructive animate-fade-up">{errors.email.message}</p>
@@ -186,16 +227,17 @@ export default function SignupPage() {
             </div>
 
             <div className="flex flex-col gap-2">
-              <Label htmlFor="phone" className="text-[#F1F5F9]">
-                {t('phoneLabel')}
-              </Label>
+              <Label htmlFor="phone">{t('phoneLabel')}</Label>
               <Input
                 id="phone"
                 type="tel"
                 placeholder="9876543210"
+                aria-invalid={Boolean(errors.phone)}
                 {...register('phone')}
                 disabled={busy}
-                className={authInputClasses}
+                className={
+                  errors.phone ? 'border-destructive focus-visible:ring-destructive' : undefined
+                }
               />
               {errors.phone && (
                 <p className="text-sm text-destructive animate-fade-up">{errors.phone.message}</p>
@@ -205,16 +247,48 @@ export default function SignupPage() {
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="flex flex-col gap-2">
-              <Label htmlFor="password" className="text-[#F1F5F9]">
-                {t('passwordLabel')}
-              </Label>
+              <Label htmlFor="password">{t('passwordLabel')}</Label>
               <PasswordInput
                 id="password"
                 placeholder={t('passwordPlaceholder')}
+                aria-invalid={Boolean(errors.password)}
                 {...register('password')}
                 disabled={busy}
-                className={authInputClasses}
+                className={
+                  errors.password ? 'border-destructive focus-visible:ring-destructive' : undefined
+                }
               />
+              {passwordStrength > 0 && (
+                <div className="space-y-1 animate-fade-in" aria-live="polite">
+                  <div className="grid grid-cols-4 gap-1">
+                    {[1, 2, 3, 4].map((level) => (
+                      <span
+                        key={level}
+                        className={
+                          level <= passwordStrength
+                            ? passwordStrength === 1
+                              ? 'h-1 rounded-full bg-danger transition-colors'
+                              : passwordStrength === 2
+                                ? 'h-1 rounded-full bg-warning transition-colors'
+                                : passwordStrength === 3
+                                  ? 'h-1 rounded-full bg-info transition-colors'
+                                  : 'h-1 rounded-full bg-success transition-colors'
+                            : 'h-1 rounded-full bg-muted transition-colors'
+                        }
+                      />
+                    ))}
+                  </div>
+                  <p className="text-[11px] text-muted-foreground">
+                    {passwordStrength === 1
+                      ? t('strengthWeak')
+                      : passwordStrength === 2
+                        ? t('strengthFair')
+                        : passwordStrength === 3
+                          ? t('strengthGood')
+                          : t('strengthStrong')}
+                  </p>
+                </div>
+              )}
               {errors.password && (
                 <p className="text-sm text-destructive animate-fade-up">
                   {errors.password.message}
@@ -223,17 +297,20 @@ export default function SignupPage() {
             </div>
 
             <div className="flex flex-col gap-2">
-              <Label htmlFor="confirmPassword" className="text-[#F1F5F9]">
-                {t('confirmPasswordLabel')}
-              </Label>
+              <Label htmlFor="confirmPassword">{t('confirmPasswordLabel')}</Label>
               <PasswordInput
                 id="confirmPassword"
                 placeholder={t('confirmPasswordPlaceholder')}
                 hideLabel="Hide confirmation"
                 showLabel="Show confirmation"
+                aria-invalid={Boolean(errors.confirmPassword)}
                 {...register('confirmPassword')}
                 disabled={busy}
-                className={authInputClasses}
+                className={
+                  errors.confirmPassword
+                    ? 'border-destructive focus-visible:ring-destructive'
+                    : undefined
+                }
               />
               {errors.confirmPassword && (
                 <p className="text-sm text-destructive animate-fade-up">
@@ -243,11 +320,7 @@ export default function SignupPage() {
             </div>
           </div>
 
-          <Button
-            type="submit"
-            disabled={busy}
-            className="mt-1 w-full bg-linear-to-r from-[#12B8F0] to-[#0284C7] text-[#020B18] font-semibold shadow-sm transition-all duration-200 hover:brightness-110 hover:shadow-[0_0_24px_rgba(18,184,240,0.35)]"
-          >
+          <Button type="submit" disabled={busy} className="mt-1 w-full font-semibold">
             {isSuccess ? (
               <span className="inline-flex items-center gap-2 animate-scale-in">
                 <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
@@ -272,14 +345,14 @@ export default function SignupPage() {
               }
               beginNavigation('backward', '/login')
             }}
-            className="inline-flex items-center gap-1.5 font-medium text-[#12B8F0] transition-colors hover:text-[#38BDF8] hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#12B8F0] rounded-xs"
+            className="inline-flex items-center gap-1.5 font-medium text-primary transition-colors hover:text-[hsl(var(--primary-dark))] dark:hover:text-primary/80 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring rounded-xs"
           >
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
             {t('haveAccount')}
           </Link>
         </div>
 
-        <div className="mt-4 text-center text-xs text-[#94A3B8]">{t('terms')}</div>
+        <div className="mt-4 text-center text-xs text-muted-foreground">{t('terms')}</div>
       </CardContent>
     </Card>
   )

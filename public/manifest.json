@@ -1,11 +1,11 @@
 {
-  "name": "DentalERP - Dental Hospital Management",
-  "short_name": "DentalERP",
-  "description": "Comprehensive dental hospital management system",
+  "name": "DentWise – Smarter Dental Practice Management",
+  "short_name": "DentWise",
+  "description": "DentWise is an intelligent dental clinic management platform designed to simplify patient management, appointments, treatments, billing, prescriptions, clinic operations, and dental practice workflows.",
   "start_url": "/dashboard",
   "display": "standalone",
-  "background_color": "#0a0a0a",
-  "theme_color": "#0891B2",
+  "background_color": "#F7F8F5",
+  "theme_color": "#0F766E",
   "icons": [
     {
       "src": "/icon-192.png",

@@ -39,21 +39,22 @@ import { PasswordInput } from '@/components/auth/password-input'
 import LoginPage from '@/app/(auth)/login/page'
 import SignupPage from '@/app/(auth)/signup/page'
 
-describe('DentalERP Auth UI', () => {
+describe('DentWise Auth UI', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mockPathname = '/login'
     global.fetch = vi.fn()
   })
 
-  it('AuthShell renders split-screen branding, dental visual, and heading', () => {
+  it('AuthShell renders split-screen branding, dental visual, theme toggle, and heading', () => {
     render(
       <AuthShell>
         <div>Form Content</div>
       </AuthShell>
     )
-    expect(screen.getAllByText('DentalERP').length).toBeGreaterThanOrEqual(1)
+    expect(screen.getAllByText('DentWise').length).toBeGreaterThanOrEqual(1)
     expect(screen.getByRole('heading', { name: /Your Clinic,/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /toggle theme/i })).toBeInTheDocument()
     expect(screen.getByText('Patient Records')).toBeInTheDocument()
     expect(screen.getByText('Smart Scheduling')).toBeInTheDocument()
     expect(screen.getByText('Clinical & Billing')).toBeInTheDocument()
@@ -128,9 +129,10 @@ describe('DentalERP Auth UI', () => {
 
   it('SignupPage renders all fields, validates mismatch, and submits signup payload', async () => {
     mockPathname = '/signup'
+    mockSignInEmail.mockResolvedValue({ error: null })
     ;(global.fetch as any).mockResolvedValue({
       ok: true,
-      json: async () => ({ success: true }),
+      json: async () => ({ success: true, verificationRequired: false }),
     })
 
     render(
@@ -154,8 +156,13 @@ describe('DentalERP Auth UI', () => {
     fireEvent.change(screen.getByLabelText(/^password$/i), {
       target: { value: 'StrongPass123' },
     })
+    expect(screen.getByText(/Password strength: Good/i)).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText(/^password$/i), {
+      target: { value: 'StrongPass123!' },
+    })
+    expect(screen.getByText(/Password strength: Strong/i)).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText(/confirm password/i), {
-      target: { value: 'StrongPass123' },
+      target: { value: 'StrongPass123!' },
     })
 
     fireEvent.click(screen.getByRole('button', { name: /create account/i }))
@@ -165,7 +172,11 @@ describe('DentalERP Auth UI', () => {
         '/api/public/signup',
         expect.objectContaining({ method: 'POST' })
       )
-      expect(mockPush).toHaveBeenCalledWith('/verify-email?email=admin%40clinic.test')
+      expect(mockSignInEmail).toHaveBeenCalledWith({
+        email: 'admin@clinic.test',
+        password: 'StrongPass123!',
+      })
+      expect(mockPush).toHaveBeenCalledWith('/dashboard')
     })
   })
 

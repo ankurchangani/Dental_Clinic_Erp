@@ -551,30 +551,6 @@
     --chart-5: 254 55% 72%;
     --chart-6: 0 80% 70%;
   }
-
-  /* Scoped dark navy & cyan theme for authentication routes */
-  .auth-theme {
-    --background: 215 85% 5%;
-    --foreground: 210 40% 96%;
-    --card: 218 53% 9%;
-    --card-foreground: 210 40% 96%;
-    --popover: 218 53% 9%;
-    --popover-foreground: 210 40% 96%;
-    --primary: 195 88% 51%;
-    --primary-foreground: 215 85% 5%;
-    --secondary: 217 33% 15%;
-    --secondary-foreground: 210 40% 96%;
-    --muted: 217 33% 15%;
-    --muted-foreground: 215 20% 65%;
-    --accent: 217 33% 17%;
-    --accent-foreground: 210 40% 96%;
-    --destructive: 0 84% 66%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 217 33% 17%;
-    --input: 217 33% 17%;
-    --ring: 195 88% 51%;
-    color-scheme: dark;
-  }
 }
 
 @layer base {

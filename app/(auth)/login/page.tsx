@@ -25,9 +25,6 @@ const loginSchema = z.object({
 
 type LoginFormData = z.infer<typeof loginSchema>
 
-const authInputClasses =
-  'border-[#1E293B] bg-[#020B18]/80 text-[#F1F5F9] placeholder:text-[#94A3B8]/70 focus-visible:border-[#12B8F0] focus-visible:ring-[#12B8F0] focus-visible:ring-offset-[#0B1424]'
-
 function LoginForm() {
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -88,29 +85,30 @@ function LoginForm() {
   }
 
   return (
-    <Card className="border-[#1E293B] bg-[#0B1424]/95 text-[#F1F5F9] shadow-[0_20px_60px_rgba(2,11,24,0.75)] backdrop-blur-sm">
+    <Card className="shadow-md">
       <CardHeader className="gap-1.5 text-center">
         <div className="flex justify-center mb-3">
           <DentalBrandMark className="h-12 w-12" />
         </div>
-        <h2 className="text-2xl font-bold leading-none tracking-tight text-[#F1F5F9]">
+        <h2 className="text-2xl font-bold leading-none tracking-tight text-foreground">
           {t('heading')}
         </h2>
-        <CardDescription className="text-[#94A3B8]">{t('subheading')}</CardDescription>
+        <CardDescription>{t('subheading')}</CardDescription>
       </CardHeader>
       <CardContent>
         <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4">
           <div className="flex flex-col gap-2">
-            <Label htmlFor="email" className="text-[#F1F5F9]">
-              {t('email')}
-            </Label>
+            <Label htmlFor="email">{t('email')}</Label>
             <Input
               id="email"
               type="email"
               placeholder={t('emailPlaceholder')}
+              aria-invalid={Boolean(errors.email)}
               {...register('email')}
               disabled={busy}
-              className={authInputClasses}
+              className={
+                errors.email ? 'border-destructive focus-visible:ring-destructive' : undefined
+              }
             />
             {errors.email && (
               <p className="text-sm text-destructive animate-fade-up">{errors.email.message}</p>
@@ -119,13 +117,11 @@ function LoginForm() {
 
           <div className="flex flex-col gap-2">
             <div className="flex items-center justify-between">
-              <Label htmlFor="password" className="text-[#F1F5F9]">
-                {t('password')}
-              </Label>
+              <Label htmlFor="password">{t('password')}</Label>
               <Link
                 href="/forgot-password"
                 onClick={() => beginNavigation('forward', '/forgot-password')}
-                className="text-sm text-[#12B8F0] transition-colors hover:text-[#38BDF8] hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#12B8F0] rounded-xs"
+                className="text-sm font-medium text-primary transition-colors hover:text-[hsl(var(--primary-dark))] dark:hover:text-primary/80 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring rounded-xs"
               >
                 {t('forgotPassword')}
               </Link>
@@ -133,20 +129,19 @@ function LoginForm() {
             <PasswordInput
               id="password"
               placeholder={t('passwordPlaceholder')}
+              aria-invalid={Boolean(errors.password)}
               {...register('password')}
               disabled={busy}
-              className={authInputClasses}
+              className={
+                errors.password ? 'border-destructive focus-visible:ring-destructive' : undefined
+              }
             />
             {errors.password && (
               <p className="text-sm text-destructive animate-fade-up">{errors.password.message}</p>
             )}
           </div>
 
-          <Button
-            type="submit"
-            disabled={busy}
-            className="mt-1 w-full bg-linear-to-r from-[#12B8F0] to-[#0284C7] text-[#020B18] font-semibold shadow-sm transition-all duration-200 hover:brightness-110 hover:shadow-[0_0_24px_rgba(18,184,240,0.35)]"
-          >
+          <Button type="submit" disabled={busy} className="mt-1 w-full font-semibold">
             {isSuccess ? (
               <span className="inline-flex items-center gap-2 animate-scale-in">
                 <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
@@ -166,7 +161,7 @@ function LoginForm() {
             <Button
               type="button"
               variant="outline"
-              className="w-full border-[#1E293B] bg-[#020B18]/60 text-[#F1F5F9] hover:bg-[#1E293B]/60 hover:text-[#F1F5F9]"
+              className="w-full"
               disabled={busy}
               onClick={() => signInWithOidc(callbackUrl)}
             >
@@ -176,7 +171,7 @@ function LoginForm() {
         )}
 
         <div className="mt-6 text-center text-sm">
-          <p className="text-[#94A3B8]">
+          <p className="text-muted-foreground">
             {t('noAccount')}{' '}
             <Link
               href="/signup"
@@ -187,7 +182,7 @@ function LoginForm() {
                 }
                 beginNavigation('forward', '/signup')
               }}
-              className="font-medium text-[#12B8F0] transition-colors hover:text-[#38BDF8] hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#12B8F0] rounded-xs"
+              className="font-medium text-primary transition-colors hover:text-[hsl(var(--primary-dark))] dark:hover:text-primary/80 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring rounded-xs"
             >
               {t('signUp')}
             </Link>
@@ -203,15 +198,15 @@ export default function LoginPage() {
   return (
     <Suspense
       fallback={
-        <Card className="border-[#1E293B] bg-[#0B1424]/95 text-[#F1F5F9] shadow-lg">
+        <Card className="shadow-md">
           <CardHeader className="gap-1.5 text-center">
             <div className="flex justify-center mb-3">
               <DentalBrandMark className="h-12 w-12" />
             </div>
-            <h2 className="text-2xl font-bold leading-none tracking-tight text-[#F1F5F9]">
+            <h2 className="text-2xl font-bold leading-none tracking-tight text-foreground">
               {t('heading')}
             </h2>
-            <CardDescription className="text-[#94A3B8]">{t('loading')}</CardDescription>
+            <CardDescription>{t('loading')}</CardDescription>
           </CardHeader>
         </Card>
       }

@@ -8,12 +8,24 @@ import React from 'react'
 // ---------------------------------------------------------------------------
 
 const mockPush = vi.fn()
+const mockRefresh = vi.fn()
 const mockToast = vi.fn()
+const mockSignInEmail = vi.fn().mockResolvedValue({ error: null })
 
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: mockPush, replace: vi.fn(), prefetch: vi.fn(), back: vi.fn() }),
+  useRouter: () => ({
+    push: mockPush,
+    replace: vi.fn(),
+    prefetch: vi.fn(),
+    back: vi.fn(),
+    refresh: mockRefresh,
+  }),
   useSearchParams: () => new URLSearchParams(),
   usePathname: () => '/signup',
+}))
+
+vi.mock('@/lib/auth-client', () => ({
+  signIn: { email: (...args: any[]) => mockSignInEmail(...args) },
 }))
 
 vi.mock('@/hooks/use-toast', () => ({
@@ -291,7 +303,11 @@ describe('SignupPage', () => {
         )
       })
 
-      expect(mockPush).toHaveBeenCalledWith('/verify-email?email=test%40test.com')
+      expect(mockSignInEmail).toHaveBeenCalledWith({
+        email: 'test@test.com',
+        password: 'password123',
+      })
+      expect(mockPush).toHaveBeenCalledWith('/dashboard')
     })
 
     it('shows error toast when API returns error', async () => {

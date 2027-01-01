@@ -6,6 +6,7 @@ import { APIError, createAuthMiddleware, getSessionFromCtx } from 'better-auth/a
 import bcrypt from 'bcryptjs'
 import { prisma } from './prisma'
 import { mirrorCredentialPassword } from './auth-credentials'
+import { isEmailVerificationRequired } from './auth-verification'
 import {
   afterPasswordReset,
   checkNewPassword,
@@ -88,7 +89,7 @@ export const auth = betterAuth({
 
   emailAndPassword: {
     enabled: true,
-    requireEmailVerification: false,
+    requireEmailVerification: isEmailVerificationRequired(),
     // Users are created by the app (clinic signup, invites, staff management,
     // data import), never through Better Auth's own /sign-up/email endpoint.
     disableSignUp: true,

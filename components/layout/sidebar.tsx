@@ -236,7 +236,7 @@ export function Sidebar({ role, hospitalName, hospitalLogo, plan }: SidebarProps
         {/* Footer */}
         <div className={cn('border-t py-3 text-center shrink-0', isCollapsed ? 'px-2' : 'px-4')}>
           <p className="text-[10px] text-muted-foreground whitespace-nowrap">
-            {isCollapsed ? 'v1.0' : 'Dental ERP v1.0'}
+            {isCollapsed ? 'v1.0' : 'DentWise v1.0'}
           </p>
         </div>
       </div>

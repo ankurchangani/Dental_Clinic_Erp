@@ -19,23 +19,18 @@ function VerifyEmailContent() {
 
   const token = searchParams.get('token')
   const email = searchParams.get('email')
-  const emailSentParam = searchParams.get('emailSent')
 
   useEffect(() => {
     if (token) {
       verifyEmail(token)
     } else if (email) {
       setStatus('pending')
-      setMessage(
-        emailSentParam === '0'
-          ? `Account created for ${email}. SMTP is not configured on the server yet, so no verification email was sent — you can sign in directly below.`
-          : t('pendingMsg', { email })
-      )
+      setMessage(t('pendingMsg', { email }))
     } else {
       setStatus('error')
       setMessage(t('noToken'))
     }
-  }, [token, email, emailSentParam, t])
+  }, [token, email, t])
 
   const verifyEmail = async (verificationToken: string) => {
     try {

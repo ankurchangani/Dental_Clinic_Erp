@@ -7,6 +7,7 @@ import { Plan, Role } from '@/lib/generated/prisma/enums'
 import { sendVerificationEmail } from '@/lib/email-helpers'
 import { logger } from '@/lib/logger'
 import { syncCredentialAccount } from '@/lib/auth-credentials'
+import { isEmailVerificationRequired } from '@/lib/auth-verification'
 import { translateError } from '@/lib/i18n/api-messages'
 import { protectRoute } from '@/lib/security/arcjet'
 
@@ -54,9 +55,13 @@ export async function POST(request: Request) {
     // Hash password
     const hashedPassword = await bcrypt.hash(password, 10)
 
-    // Generate email verification token
-    const verificationToken = generateToken(32)
-    const verificationExpiry = new Date(Date.now() + 24 * 60 * 60 * 1000) // 24 hours
+    const verificationRequired = isEmailVerificationRequired()
+
+    // Generate email verification token only when verification is enabled
+    const verificationToken = verificationRequired ? generateToken(32) : null
+    const verificationExpiry = verificationRequired
+      ? new Date(Date.now() + 24 * 60 * 60 * 1000)
+      : null
 
     // Create hospital and admin user in a transaction
     const result = await prisma.$transaction(async (tx) => {
@@ -78,7 +83,7 @@ export async function POST(request: Request) {
         },
       })
 
-      // Create the admin user
+      // Create the admin user; mark email verified immediately when verification is disabled
       const user = await tx.user.create({
         data: {
           email,
@@ -88,6 +93,7 @@ export async function POST(request: Request) {
           role: Role.ADMIN,
           isActive: true,
           isHospitalAdmin: true,
+          ...(verificationRequired ? {} : { emailVerified: new Date(), emailVerifiedBa: true }),
           hospitalId: hospital.id,
           staff: {
             create: {
@@ -106,24 +112,29 @@ export async function POST(request: Request) {
       return { hospital, user }
     })
 
-    // Send verification email (non-blocking — logs error if SMTP not configured)
-    const emailSent = await sendVerificationEmail({
-      hospitalId: result.hospital.id,
-      to: email,
-      userName: adminName,
-      hospitalName,
-      token: verificationToken,
-    })
+    // Send verification email only when EMAIL_VERIFICATION_REQUIRED=true
+    const emailSent = verificationRequired
+      ? await sendVerificationEmail({
+          hospitalId: result.hospital.id,
+          to: email,
+          userName: adminName,
+          hospitalName,
+          token: verificationToken!,
+        })
+      : false
 
     return NextResponse.json({
       success: true,
-      message: emailSent
-        ? 'Account created successfully. Please check your email to verify your account.'
-        : 'Account created successfully. Email verification pending — please configure SMTP settings.',
+      verificationRequired,
+      message: !verificationRequired
+        ? 'Account created successfully. You can now sign in.'
+        : emailSent
+          ? 'Account created successfully. Please check your email to verify your account.'
+          : 'Account created successfully. Please sign in to continue.',
       hospitalId: result.hospital.id,
       emailSent,
-      // Development-only: show token for testing
-      ...(process.env.NODE_ENV === 'development' && { verificationToken }),
+      // Development-only: show token when verification is enabled for testing
+      ...(verificationRequired && process.env.NODE_ENV === 'development' && { verificationToken }),
     })
   } catch (error) {
     logger.error({ err: error }, 'Signup error:')

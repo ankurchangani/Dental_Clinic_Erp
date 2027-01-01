@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { prisma } from '@/lib/prisma'
 import { generateToken } from '@/lib/api-helpers'
 import { sendVerificationEmail } from '@/lib/email-helpers'
+import { isEmailVerificationRequired } from '@/lib/auth-verification'
 import { logger } from '@/lib/logger'
 import { translateError } from '@/lib/i18n/api-messages'
 import { protectRoute } from '@/lib/security/arcjet'
@@ -27,6 +28,16 @@ export async function POST(request: NextRequest) {
     }
 
     const email = validated.data.email.toLowerCase()
+
+    if (!isEmailVerificationRequired()) {
+      return NextResponse.json({
+        success: true,
+        verificationRequired: false,
+        emailSent: false,
+        alreadyVerified: true,
+        message: 'Email verification is currently disabled. You can log in directly.',
+      })
+    }
 
     const hospital = await prisma.hospital.findFirst({
       where: { email },
@@ -78,10 +89,11 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({
       success: true,
+      verificationRequired: true,
       emailSent,
       message: emailSent
         ? 'Verification email sent. Please check your inbox.'
-        : 'Email delivery pending — SMTP settings are not configured on the server.',
+        : 'Unable to send verification email right now. You can log in directly or try again later.',
     })
   } catch (error) {
     logger.error({ err: error }, 'Resend verification email error:')
