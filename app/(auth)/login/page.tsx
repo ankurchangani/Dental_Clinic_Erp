@@ -193,11 +193,6 @@ function LoginForm() {
             </Link>
           </p>
         </div>
-
-        <div className="mt-4 border-t border-[#1E293B] pt-4 text-center text-xs text-[#94A3B8]">
-          <p>{t('demoCredentials')}</p>
-          <p className="font-mono mt-1 text-[#F1F5F9]/85">admin@demo-dental.com / Admin@123</p>
-        </div>
       </CardContent>
     </Card>
   )
